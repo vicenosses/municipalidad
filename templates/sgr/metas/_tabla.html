@@ -4,16 +4,34 @@
         <tbody>
             {% for meta in metas %}
             <tr>
-                <td>{{ meta.nombre }}</td><td>{{ meta.periodo }}</td><td>{{ meta.delegacion }}</td>
-                <td>{% if meta.activo %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-danger">Inactiva</span>{% endif %}</td>
+                <td>{{ meta.nombre }}</td><td>{{ meta.periodo }}</td><td>{% if meta.delegaciones_compartidas %}Todas las delegaciones del grupo{% else %}{{ meta.delegacion }}{% endif %}</td>
+                <td>{% if meta.delegaciones_compartidas %}{% if meta.estado_compartido is None %}<span class="badge bg-secondary">Estados diferentes</span>{% elif meta.estado_compartido %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-danger">Inactiva</span>{% endif %}{% elif meta.activo %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-danger">Inactiva</span>{% endif %}</td>
                 <td>{{ meta.creado_por|default:"Sistema / usuario no disponible" }}</td>
                 <td>
+                    {% if meta.delegaciones_compartidas %}
+                    <details>
+                        <summary class="btn btn-sm btn-outline-secondary">Ver delegaciones ({{ meta.delegaciones_compartidas|length }})</summary>
+                        <p class="small text-muted mt-2 mb-1">Selecciona una delegación para administrar su meta.</p>
+                        {% for miembro in meta.delegaciones_compartidas %}
+                        <div class="border-top py-2">
+                            <div class="small fw-semibold mb-1">{{ miembro.delegacion.nombre }} · {% if miembro.activo %}Activa{% else %}Inactiva{% endif %}</div>
+                            <a href="{{ miembro.get_absolute_url }}" class="btn btn-sm btn-outline-secondary">Ver</a>
+                            {% if miembro.periodo.activo %}
+                            <a href="{% url 'sgr:meta_editar' miembro.pk %}" class="btn btn-sm btn-outline-primary">Editar</a>
+                            {% if puede_estado_meta %}{% include "sgr/metas/_estado.html" with meta=miembro %}{% endif %}
+                            {% endif %}
+                            {% include 'includes/eliminar_registro.html' with tipo_eliminar='meta' objeto_eliminar=miembro %}
+                        </div>
+                        {% endfor %}
+                    </details>
+                    {% else %}
                     <a href="{{ meta.get_absolute_url }}" class="btn btn-sm btn-outline-secondary">Ver</a>
                     {% if meta.periodo.activo %}
                     <a href="{% url 'sgr:meta_editar' meta.pk %}" class="btn btn-sm btn-outline-primary">Editar</a>
                     {% if puede_estado_meta %}{% include "sgr/metas/_estado.html" %}{% endif %}
                     {% endif %}
                     {% include 'includes/eliminar_registro.html' with tipo_eliminar='meta' objeto_eliminar=meta %}
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}<tr><td colspan="6" class="text-center text-muted py-4">No hay Metas para mostrar.</td></tr>{% endfor %}

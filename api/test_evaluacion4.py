@@ -118,8 +118,8 @@ class ApiEvaluacionTests(DatosMetasMixin, TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertNotIn('email', respuesta.data)
         html = self.api.get('/api/v1/yo/', HTTP_ACCEPT='text/html')
-        self.assertEqual(html.status_code, 406)
-        self.assertEqual(html['Content-Type'], 'application/json')
+        self.assertEqual(html.status_code, 200)
+        self.assertTrue(html['Content-Type'].startswith('text/html'))
 
         administrador = self.usuarios['administrador']
         administrador.email = 'administrador@example.test'
@@ -138,6 +138,40 @@ class ApiEvaluacionTests(DatosMetasMixin, TestCase):
         self.assertIn('post', contenido['paths']['/api/v1/tipos-atencion/'])
         self.assertIn('put', contenido['paths']['/api/v1/subatenciones/{id}/'])
         self.assertIn('delete', contenido['paths']['/api/v1/actividades/{id}/'])
+        for recurso in ('delegaciones', 'territorios', 'tipos-atencion', 'subatenciones'):
+            self.assertIn('get', contenido['paths'][f'/api/v1/{recurso}/'])
+            self.assertIn('post', contenido['paths'][f'/api/v1/{recurso}/'])
+            self.assertIn('put', contenido['paths'][f'/api/v1/{recurso}/{{id}}/'])
+            self.assertIn('delete', contenido['paths'][f'/api/v1/{recurso}/{{id}}/'])
+        self.assertEqual(self.client.get('/api/swagger/').status_code, 200)
+        self.assertEqual(self.client.get('/api/redoc/').status_code, 200)
+        for recurso in ('actividades', 'ampliaciones', 'delegaciones', 'territorios', 'tipos-atencion', 'subatenciones'):
+            self.assertEqual(contenido['paths'][f'/api/v1/{recurso}/']['get']['tags'], [recurso])
+        self.assertEqual(contenido['paths']['/api/v1/auth/token/']['post']['tags'], ['auth'])
+
+    def test_crud_delegaciones_y_territorios_con_relaciones_protegidas(self):
+        self.api.force_authenticate(self.usuarios['administrador'])
+        delegacion = self.api.post('/api/v1/delegaciones/', {'nombre': 'Delegación prueba API', 'comuna': 'La Serena'}, format='json')
+        self.assertEqual(delegacion.status_code, 201, delegacion.data)
+        url_delegacion = f"/api/v1/delegaciones/{delegacion.data['id']}/"
+        self.assertEqual(self.api.get(url_delegacion).status_code, 200)
+        actualizada = self.api.put(url_delegacion, {'nombre': 'Delegación prueba actualizada', 'comuna': 'La Serena'}, format='json')
+        self.assertEqual(actualizada.status_code, 200, actualizada.data)
+        territorio = self.api.post('/api/v1/territorios/', {'nombre': 'Territorio prueba', 'delegacion': delegacion.data['id']}, format='json')
+        self.assertEqual(territorio.status_code, 201, territorio.data)
+        url_territorio = f"/api/v1/territorios/{territorio.data['id']}/"
+        self.assertEqual(self.api.get(url_territorio).status_code, 200)
+        actualizado = self.api.put(url_territorio, {'nombre': 'Territorio actualizado', 'delegacion': delegacion.data['id']}, format='json')
+        self.assertEqual(actualizado.status_code, 200, actualizado.data)
+        self.assertEqual(self.api.delete(url_delegacion).status_code, 400)
+        self.assertEqual(self.api.delete(url_territorio).status_code, 204)
+        self.assertEqual(self.api.delete(url_delegacion).status_code, 204)
+
+    def test_solo_administrador_modifica_delegaciones_y_territorios(self):
+        self.api.force_authenticate(self.usuarios['funcionario'])
+        self.assertEqual(self.api.post('/api/v1/delegaciones/', {'nombre': 'No permitido'}, format='json').status_code, 403)
+        self.assertEqual(self.api.post('/api/v1/territorios/', {'nombre': 'No permitido', 'delegacion': self.a.pk}, format='json').status_code, 403)
+        self.assertEqual(self.api.delete(f'/api/v1/delegaciones/{self.a.pk}/').status_code, 403)
 
     def test_jwt_obtencion_acceso_renovacion_y_rotacion(self):
         usuario = self.usuarios['funcionario']

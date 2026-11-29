@@ -66,9 +66,19 @@ class PeriodoFiltroForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     anio = forms.IntegerField(label='Año', required=False, min_value=1, max_value=9999,
-                              widget=forms.NumberInput(attrs={'class': 'form-control'}))
+                            widget=forms.NumberInput(attrs={'class': 'form-control'}))
     buscar = forms.CharField(label='Buscar por nombre', required=False, max_length=150,
-                             widget=forms.TextInput(attrs={'class': 'form-control'}))
+                            widget=forms.TextInput(attrs={'class': 'form-control'}))
+
+
+class DelegacionMetaChoiceField(forms.ModelChoiceField):
+    def to_python(self, value):
+        if value == 'todas':
+            delegacion = self.queryset.filter(activa=True).order_by('pk').first()
+            if delegacion is None:
+                raise forms.ValidationError('No hay delegaciones activas disponibles.')
+            return delegacion
+        return super().to_python(value)
 
 
 class MetaForm(forms.ModelForm):
@@ -90,6 +100,18 @@ class MetaForm(forms.ModelForm):
         else:
             self.fields['periodo'].queryset = Periodo.objects.filter(activo=True)
             delegacion = get_delegacion_activa(request)
+            self.todas_delegaciones = False
+            if obtener_rol(request.user) == 'administrador' and delegacion is None:
+                campo = DelegacionMetaChoiceField(
+                    queryset=Delegacion.objects.all(), label='Delegación',
+                    widget=forms.Select(attrs={'class': 'form-select'}),
+                    help_text='Puede crear una meta independiente para cada delegación activa.',
+                )
+                campo.choices = [('', '---------'), ('todas', 'Todas las delegaciones activas')] + [
+                    (str(item.pk), str(item)) for item in campo.queryset
+                ]
+                self.fields['delegacion'] = campo
+                self.todas_delegaciones = self.is_bound and self.data.get(self.add_prefix('delegacion')) == 'todas'
             if obtener_rol(request.user) == 'administrador' and delegacion is not None:
                 self.fields['delegacion'].queryset = Delegacion.objects.filter(pk=delegacion.pk)
                 self.fields['delegacion'].initial = delegacion.pk
@@ -117,7 +139,7 @@ class MetaFiltroForm(forms.Form):
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     buscar = forms.CharField(label='Buscar', required=False, max_length=200,
-                             widget=forms.TextInput(attrs={'class': 'form-control'}))
+                            widget=forms.TextInput(attrs={'class': 'form-control'}))
 
     def __init__(self, *args, request, **kwargs):
         super().__init__(*args, **kwargs)
@@ -127,15 +149,27 @@ class MetaFiltroForm(forms.Form):
             self.fields['delegacion'].queryset = Delegacion.objects.filter(pk=get_delegacion_activa(request).pk)
 
 
+class MetaParaIndicadorField(forms.ModelChoiceField):
+    grupos_validos = None
+
+    def to_python(self, value):
+        if isinstance(value, str) and value.startswith('grupo:'):
+            meta_id = (self.grupos_validos or {}).get(value)
+            if not meta_id:
+                raise forms.ValidationError('Seleccione una meta válida.')
+            return super().to_python(meta_id)
+        return super().to_python(value)
+
+
 class IndicadorForm(forms.ModelForm):
     motivo_ponderacion = forms.CharField(label='Motivo del cambio de ponderación', required=False,
         widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
     motivo_objetivo = forms.CharField(label='Motivo del cambio de objetivo', required=False,
-                                      widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
+                                    widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
     class Meta:
         model = Indicador
         fields = ('meta', 'nombre', 'descripcion', 'unidad_medida', 'unidad_personalizada',
-                  'sentido', 'valor_objetivo', 'ponderacion')
+                'sentido', 'valor_objetivo', 'ponderacion')
         widgets = {
             'meta': forms.Select(attrs={'class': 'form-select'}),
             'nombre': forms.TextInput(attrs={'class': 'form-control'}),
@@ -161,6 +195,39 @@ class IndicadorForm(forms.ModelForm):
             self.fields.pop('meta')
         else:
             self.fields['meta'].queryset = metas_visibles(request).filter(activo=True, periodo__activo=True)
+            self.grupo_compartido = None
+            if (meta_origen is None and obtener_rol(request.user) == 'administrador'
+                    and get_delegacion_activa(request) is None):
+                metas = list(self.fields['meta'].queryset.select_related('periodo', 'delegacion'))
+                grupos = {}
+                for meta in metas:
+                    if meta.grupo_compartido and meta.delegacion.activa:
+                        grupos.setdefault(str(meta.grupo_compartido), []).append(meta)
+                campo = MetaParaIndicadorField(queryset=self.fields['meta'].queryset,
+                    label='Meta', widget=forms.Select(attrs={'class': 'form-select'}))
+                campo.grupos_validos = {}
+                opciones = [('', '---------')]
+                grupos_agregados = set()
+                for meta in metas:
+                    grupo = str(meta.grupo_compartido) if meta.grupo_compartido else None
+                    miembros = grupos.get(grupo, [])
+                    if len(miembros) > 1 and meta.delegacion.activa:
+                        if grupo in grupos_agregados:
+                            continue
+                        clave = f'grupo:{grupo}'
+                        campo.grupos_validos[clave] = meta.pk
+                        opciones.append((clave, f'{meta.nombre} — Todas las delegaciones del grupo — {meta.periodo.nombre}'))
+                        grupos_agregados.add(grupo)
+                    else:
+                        opciones.append((str(meta.pk), f'{meta.nombre} — {meta.delegacion.nombre} — {meta.periodo.nombre}'))
+                campo.choices = opciones
+                campo.help_text = 'Las metas compartidas crean un indicador por cada delegación activa del grupo.'
+                self.fields['meta'] = campo
+                valor = self.data.get(self.add_prefix('meta')) if self.is_bound else None
+                if valor in campo.grupos_validos:
+                    self.grupo_compartido = valor.removeprefix('grupo:')
+            else:
+                self.fields['meta'].label_from_instance = lambda meta: f'{meta.nombre} — {meta.delegacion.nombre} — {meta.periodo.nombre}'
             if meta_origen is not None:
                 self.instance.meta = meta_origen
                 self.fields['meta'].initial = meta_origen.pk
@@ -179,10 +246,10 @@ class IndicadorForm(forms.ModelForm):
 
 class IndicadorFiltroForm(MetaFiltroForm):
     meta = forms.ModelChoiceField(label='Meta', queryset=Meta.objects.none(), required=False,
-                                  empty_label='Todas', widget=forms.Select(attrs={'class': 'form-select'}))
+                                empty_label='Todas', widget=forms.Select(attrs={'class': 'form-select'}))
     unidad = forms.ChoiceField(label='Unidad', required=False,
                                choices=(('', 'Todas'), *Indicador.Unidad.choices),
-                               widget=forms.Select(attrs={'class': 'form-select'}))
+                            widget=forms.Select(attrs={'class': 'form-select'}))
 
     def __init__(self, *args, request, **kwargs):
         super().__init__(*args, request=request, **kwargs)

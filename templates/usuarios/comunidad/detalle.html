@@ -3,4 +3,22 @@
 {% if tipo == 'vecinos' %}<p><strong>Nombre:</strong> {{ registro }}</p><p><strong>RUT:</strong> {{ registro.rut }}</p><p><strong>Teléfono:</strong> {{ registro.telefono|default:'—' }}</p><p><strong>Correo:</strong> {{ registro.correo|default:'—' }}</p><p><strong>Dirección:</strong> {{ registro.direccion|default:'—' }}</p><p><strong>Territorio:</strong> {{ registro.territorio }}</p>
 {% elif tipo == 'juntas' %}<p><strong>Código:</strong> {{ registro.codigo }}</p><p><strong>Nombre:</strong> {{ registro.nombre }}</p><p><strong>Dirección:</strong> {{ registro.direccion|default:'—' }}</p><p><strong>Territorio:</strong> {{ registro.territorio }}</p><p><strong>Constitución:</strong> {{ registro.fecha_constitucion|date:'d/m/Y'|default:'—' }}</p>
 {% else %}<p><strong>Vecino:</strong> {{ registro.vecino }}</p><p><strong>Junta:</strong> {{ registro.junta }}</p><p><strong>Dirigente:</strong> {{ registro.dirigente|yesno:'Sí,No' }}</p><p><strong>Cargo:</strong> {{ registro.cargo|default:'—' }}</p><p><strong>Incorporación:</strong> {{ registro.fecha_incorporacion|date:'d/m/Y'|default:'—' }}</p>{% endif %}
-<p><strong>Estado:</strong> {% if registro.activo %}Activo{% else %}Inactivo{% endif %}</p></div></div><a class="btn btn-outline-secondary mt-3" href="{% url 'usuarios:comunidad_lista' tipo %}">Volver</a>{% endblock %}
+<p><strong>Estado:</strong> {% if registro.activo %}Activo{% else %}Inactivo{% endif %}</p></div></div>
+{% if tipo == 'juntas' %}
+<section class="card shadow-sm mt-4" aria-labelledby="titulo-participantes">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h3 class="h5 fw-bold mb-0" id="titulo-participantes">Participantes de la junta</h3>
+        {% if puede_editar_participantes %}<a class="btn btn-custom-red btn-sm" href="{% url 'usuarios:junta_participante_crear' registro.pk %}">Agregar participante</a>{% endif %}
+    </div>
+    <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead class="table-light"><tr><th>Vecino</th><th>Dirigente</th><th>Cargo</th><th>Incorporación</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>{% for participante in participantes %}
+        <tr><td>{{ participante.vecino }}</td><td>{{ participante.dirigente|yesno:'Sí,No' }}</td><td>{{ participante.cargo|default:'—' }}</td><td class="text-nowrap">{{ participante.fecha_incorporacion|date:'d/m/Y'|default:'—' }}</td><td>{% if participante.activo %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-danger">Inactivo</span>{% endif %}</td>
+            <td class="text-nowrap"><a class="btn btn-sm btn-outline-secondary" href="{% url 'usuarios:comunidad_detalle' 'participaciones' participante.pk %}">Ver</a>
+            {% if puede_editar_participantes %}<a class="btn btn-sm btn-outline-primary" href="{% url 'usuarios:junta_participante_editar' registro.pk participante.pk %}">Editar</a>
+            <form method="post" class="d-inline" action="{% url 'usuarios:junta_participante_estado' registro.pk participante.pk %}">{% csrf_token %}<input type="hidden" name="activo" value="{% if participante.activo %}false{% else %}true{% endif %}"><button type="submit" class="btn btn-sm {% if participante.activo %}btn-danger{% else %}btn-success{% endif %}">{% if participante.activo %}Desactivar{% else %}Activar{% endif %}</button></form>{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">Esta junta aún no tiene participantes.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+{% endif %}
+{% if tipo == 'participaciones' %}<a class="btn btn-outline-secondary mt-3" href="{% url 'usuarios:comunidad_detalle' 'juntas' registro.junta_id %}">Volver a la junta</a>{% else %}<a class="btn btn-outline-secondary mt-3" href="{% url 'usuarios:comunidad_lista' tipo %}">Volver</a>{% endif %}{% endblock %}

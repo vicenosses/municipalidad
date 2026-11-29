@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views import View
 from django.views.generic import CreateView, DetailView, ListView, UpdateView
+from django.utils import timezone
 
 from atenciones.forms import (
     AtencionCiudadanaForm,
@@ -371,6 +372,11 @@ class AtencionCreateView(RolRequiredMixin, CreateView):
     template_name = 'atenciones/form.html'
     success_url = reverse_lazy('atenciones:lista')
     roles_permitidos = ('administrador', 'coordinador', 'funcionario', 'delegado', 'verificador')
+
+    def get_initial(self):
+        initial = super().get_initial()
+        initial.setdefault('fecha', timezone.localdate())
+        return initial
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

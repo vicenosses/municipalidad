@@ -2,11 +2,15 @@ from django.urls import path
 
 from usuarios import views
 from usuarios.territorios import TerritoriosView, TerritorioGuardarView
-from usuarios.comunidad import ComunidadView, ComunidadGuardarView, ComunidadDetalleView, ComunidadEstadoView
+from usuarios.comunidad import (ComunidadView, ComunidadGuardarView, ComunidadDetalleView, ComunidadEstadoView,
+                                 JuntaParticipanteGuardarView, JuntaParticipanteEstadoView)
 
 app_name = 'usuarios'
 
 urlpatterns = [
+    path('comunidad/juntas/<int:junta_pk>/participantes/nuevo/', JuntaParticipanteGuardarView.as_view(), name='junta_participante_crear'),
+    path('comunidad/juntas/<int:junta_pk>/participantes/<int:pk>/editar/', JuntaParticipanteGuardarView.as_view(), name='junta_participante_editar'),
+    path('comunidad/juntas/<int:junta_pk>/participantes/<int:pk>/estado/', JuntaParticipanteEstadoView.as_view(), name='junta_participante_estado'),
     path('<int:pk>/reenviar-activacion/', views.ReenviarActivacionView.as_view(), name='reenviar_activacion'),
     path('comunidad/<str:tipo>/', ComunidadView.as_view(), name='comunidad_lista'),
     path('comunidad/<str:tipo>/nuevo/', ComunidadGuardarView.as_view(), name='comunidad_crear'),

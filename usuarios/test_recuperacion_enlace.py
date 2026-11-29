@@ -78,6 +78,26 @@ class RecuperacionEnlaceTests(TestCase):
         url = reverse('recuperacion_enlace', kwargs={'uidb64': urlsafe_base64_encode(force_bytes(self.user.pk)), 'token': 'invalido'})
         self.assertContains(self.client.get(url), 'Enlace no válido')
 
+    def test_paginas_de_recuperacion_sin_menu_con_sesion_iniciada(self):
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+        self.client.force_login(self.user)
+        uid = urlsafe_base64_encode(force_bytes(self.user.pk))
+        rutas = [
+            reverse('recuperacion_solicitar'),
+            reverse('recuperacion_enlace', kwargs={'uidb64': uid, 'token': 'invalido'}),
+            reverse('recuperacion_enlace', kwargs={'uidb64': uid, 'token': default_token_generator.make_token(self.user)}),
+        ]
+        for ruta in rutas:
+            with self.subTest(ruta=ruta):
+                respuesta = self.client.get(ruta, follow=True)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertNotContains(respuesta, 'aria-label="Navegación principal"')
+                self.assertNotContains(respuesta, 'Trimestre vigente:')
+                self.assertNotContains(respuesta, 'class="con-panel-lateral"')
+                self.assertEqual(int(self.client.session['_auth_user_id']), self.user.pk)
+
     def test_correo_html_y_vencimiento_a_los_dos_minutos(self):
         from django.contrib.auth.tokens import default_token_generator
         ahora = default_token_generator._now()

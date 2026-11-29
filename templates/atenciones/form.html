@@ -53,6 +53,8 @@
             <p class="small text-muted">Si la actividad aporta al cumplimiento de una meta, puedes asociarla y registrar su indicador.</p>
             {% include 'atenciones/_campo_actividad.html' with field=form.vincular_meta %}
             <div id="campos-vinculacion-meta" hidden>
+                <p class="small text-muted">Se muestran las metas asignadas a tu usuario para la delegación activa y la fecha elegida, siempre que tengan un indicador activo.</p>
+                <p id="aviso-metas-disponibles" class="alert alert-info" role="status" hidden></p>
                 {% include 'atenciones/_campo_actividad.html' with field=form.meta %}
                 {% include 'atenciones/_campo_actividad.html' with field=form.indicador %}
                 {% include 'atenciones/_campo_actividad.html' with field=form.valor_declarado %}
@@ -88,10 +90,18 @@
     const metaActividad = document.getElementById('id_meta');
     const indicadorActividad = document.getElementById('id_indicador');
     const valorDeclarado = document.getElementById('id_valor_declarado');
+    const avisoMetas = document.getElementById('aviso-metas-disponibles');
     function actualizarVinculacionMeta() {
         if (!vincularMeta || !camposVinculacionMeta) return;
         camposVinculacionMeta.hidden = !vincularMeta.checked;
         if (metaActividad) {
+            if (avisoMetas) {
+                const sinMetas = metaActividad.options.length <= 1;
+                avisoMetas.hidden = !sinMetas;
+                avisoMetas.textContent = !fechaActividad.value
+                    ? 'Selecciona la fecha de la actividad para buscar metas disponibles.'
+                    : 'No hay metas disponibles para esta fecha y usuario. Revisa la delegación activa y solicita que te asignen una meta con un indicador activo.';
+            }
             const campoIndicador = indicadorActividad.closest('.mb-3');
             campoIndicador.hidden = !metaActividad.value;
             if (valorDeclarado) valorDeclarado.closest('.mb-3').hidden = !indicadorActividad.value;

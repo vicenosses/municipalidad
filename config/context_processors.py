@@ -16,6 +16,7 @@ def sesion_sgr(request):
     return {
         'sesion_comunidad_activa': bool(ruta and ruta.namespace == 'usuarios' and ruta.url_name in (
             'comunidad_lista', 'comunidad_crear', 'comunidad_editar', 'comunidad_detalle',
+            'junta_participante_crear', 'junta_participante_editar',
         )),
         'sesion_hoy': hoy,
         'sesion_periodo': periodo,

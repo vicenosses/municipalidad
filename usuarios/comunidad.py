@@ -1,5 +1,6 @@
 from django import forms
 from django.db.models import Q
+from django.db import IntegrityError, transaction
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
@@ -44,6 +45,30 @@ class ParticipacionForm(forms.ModelForm):
         model = ParticipacionJunta
         fields = ('vecino', 'junta', 'dirigente', 'cargo', 'fecha_incorporacion', 'activo')
         widgets = {'fecha_incorporacion': forms.DateInput(attrs={'type': 'date'})}
+
+
+class ParticipanteJuntaForm(forms.ModelForm):
+    class Meta:
+        model = ParticipacionJunta
+        fields = ('vecino', 'dirigente', 'cargo', 'fecha_incorporacion', 'activo')
+        widgets = {'fecha_incorporacion': forms.DateInput(attrs={'type': 'date'})}
+
+    def __init__(self, *args, junta, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.junta = junta
+        self.instance.junta = junta
+        self.fields['vecino'].queryset = Vecino.objects.filter(
+            Q(activo=True) | Q(pk=self.instance.vecino_id),
+            territorio__delegacion_id=junta.territorio.delegacion_id,
+        ).select_related('territorio').order_by('apellidos', 'nombres', 'pk')
+        for campo in self.fields.values():
+            campo.widget.attrs.setdefault('class', 'form-check-input' if isinstance(campo.widget, forms.CheckboxInput) else 'form-control')
+
+    def clean_vecino(self):
+        vecino = self.cleaned_data['vecino']
+        if ParticipacionJunta.objects.filter(junta=self.junta, vecino=vecino).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('Este vecino ya está registrado en la junta. Si está inactivo, puedes activarlo desde la lista.')
+        return vecino
 
 
 ENTIDADES = {
@@ -127,7 +152,59 @@ class ComunidadDetalleView(RolRequiredMixin, View):
             raise Http404
         model, _, titulo, campo = ENTIDADES[tipo]
         registro = get_object_or_404(filtrar_contexto_territorial(model.objects.all(), request, campo=campo), pk=pk)
-        return render(request, 'usuarios/comunidad/detalle.html', {'registro': registro, 'tipo': tipo, 'titulo': titulo})
+        contexto = {'registro': registro, 'tipo': tipo, 'titulo': titulo}
+        if tipo == 'juntas':
+            contexto['participantes'] = registro.participaciones.select_related('vecino').order_by('-activo', '-pk')
+            contexto['puede_editar_participantes'] = obtener_rol(request.user) == 'administrador'
+        return render(request, 'usuarios/comunidad/detalle.html', contexto)
+
+
+class JuntaParticipanteGuardarView(RolRequiredMixin, View):
+    roles_permitidos = ('administrador',)
+
+    def gestionar(self, request, junta_pk, pk=None):
+        juntas = filtrar_contexto_territorial(JuntaVecinos.objects.select_related('territorio'), request, campo='territorio__delegacion')
+        junta = get_object_or_404(juntas, pk=junta_pk)
+        instancia = get_object_or_404(ParticipacionJunta, pk=pk, junta=junta) if pk else None
+        form = ParticipanteJuntaForm(request.POST if request.method == 'POST' else None, junta=junta, instance=instancia)
+        if request.method == 'POST' and form.is_valid():
+            try:
+                with transaction.atomic():
+                    JuntaVecinos.objects.select_for_update().get(pk=junta.pk)
+                    if ParticipacionJunta.objects.filter(junta=junta, vecino=form.cleaned_data['vecino']).exclude(pk=instancia.pk if instancia else None).exists():
+                        raise IntegrityError('Participación duplicada')
+                    participacion = form.save()
+                    registrar_auditoria(request, 'guardar_comunidad', participacion, f'Participación {participacion.pk} en junta {junta.pk}.')
+            except IntegrityError:
+                form.add_error('vecino', 'Este vecino ya está registrado en la junta.')
+            else:
+                return redirect('usuarios:comunidad_detalle', tipo='juntas', pk=junta.pk)
+        return render(request, 'usuarios/comunidad/participante_form.html', {
+            'form': form, 'junta': junta, 'participacion': instancia,
+        }, status=400 if request.method == 'POST' else 200)
+
+    def get(self, request, junta_pk, pk=None):
+        return self.gestionar(request, junta_pk, pk)
+
+    def post(self, request, junta_pk, pk=None):
+        return self.gestionar(request, junta_pk, pk)
+
+
+class JuntaParticipanteEstadoView(RolRequiredMixin, View):
+    roles_permitidos = ('administrador',)
+
+    def post(self, request, junta_pk, pk):
+        from django.http import Http404
+        if request.POST.get('activo') not in ('true', 'false'):
+            raise Http404
+        with transaction.atomic():
+            juntas = filtrar_contexto_territorial(JuntaVecinos.objects.all(), request, campo='territorio__delegacion')
+            junta = get_object_or_404(juntas, pk=junta_pk)
+            participacion = get_object_or_404(ParticipacionJunta.objects.select_for_update(), pk=pk, junta=junta)
+            participacion.activo = request.POST['activo'] == 'true'
+            participacion.save(update_fields=['activo'])
+            registrar_auditoria(request, 'estado_comunidad', participacion, f'Participación {participacion.pk}; activo: {participacion.activo}')
+        return redirect('usuarios:comunidad_detalle', tipo='juntas', pk=junta.pk)
 
 
 class ComunidadEstadoView(RolRequiredMixin, View):

@@ -93,6 +93,7 @@ REST_FRAMEWORK = {
     },
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
+        'rest_framework.renderers.BrowsableAPIRenderer',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
@@ -102,6 +103,7 @@ SPECTACULAR_SETTINGS = {
     'TITLE': 'API SGR Municipalidad de La Serena',
     'DESCRIPTION': 'Servicios de gestión municipal. Utilice un token JWT para acceder a los recursos protegidos.',
     'VERSION': '1.0.0',
+    'SCHEMA_PATH_PREFIX': r'/api/v1',
     'SERVE_INCLUDE_SCHEMA': False,
     'SWAGGER_UI_DIST': 'SIDECAR',
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',

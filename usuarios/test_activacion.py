@@ -14,6 +14,16 @@ from usuarios.models import Rol
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class ActivacionCuentaTests(DatosMetasMixin, TestCase):
+    def test_activacion_sin_menu_con_otra_sesion_iniciada(self):
+        self.assertEqual(self.crear_usuario().status_code, 302)
+        enlace = next(p for p in mail.outbox[0].body.split() if p.startswith('http'))
+        respuesta = self.client.get(urlsplit(enlace).path, follow=True)
+        self.assertContains(respuesta, 'Activar cuenta')
+        self.assertNotContains(respuesta, 'aria-label="Navegación principal"')
+        self.assertNotContains(respuesta, 'Trimestre vigente:')
+        self.assertNotContains(respuesta, 'class="con-panel-lateral"')
+        self.assertIn('_auth_user_id', self.client.session)
+
     def crear_usuario(self):
         self.entrar('administrador')
         return self.client.post(reverse('usuarios:crear'), {

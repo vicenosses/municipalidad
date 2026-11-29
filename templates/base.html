@@ -6,7 +6,7 @@
     <title>{% block title %}SGR - Municipalidad de La Serena{% endblock %}</title>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% static 'css/interfaz.css' %}?v=5">
+    <link rel="stylesheet" href="{% static 'css/interfaz.css' %}?v=6">
     <style>
         body {
             background-color: #ffffff;
@@ -79,7 +79,8 @@
     </style>
     {% block extra_css %}{% endblock %}
 </head>
-<body{% if user.is_authenticated %} class="con-panel-lateral"{% endif %}>
+<body{% block clase_cuerpo %}{% if user.is_authenticated %} class="con-panel-lateral"{% endif %}{% endblock %}>
+    {% block navegacion %}
     {% if user.is_authenticated or request.resolver_match.url_name != 'login' %}
     <nav class="navbar navbar-expand-lg navbar-dark navbar-custom shadow-sm{% if user.is_authenticated %} panel-lateral{% endif %}" aria-label="Navegación principal">
         <div class="container-fluid">
@@ -141,7 +142,6 @@
                             <li><a class="dropdown-item" href="{% url 'usuarios:territorio_lista' %}">Territorios</a></li>
                             <li><a class="dropdown-item" href="{% url 'usuarios:comunidad_lista' 'vecinos' %}">Vecinos</a></li>
                             <li><a class="dropdown-item" href="{% url 'usuarios:comunidad_lista' 'juntas' %}">Juntas de vecinos</a></li>
-                            <li><a class="dropdown-item" href="{% url 'usuarios:comunidad_lista' 'participaciones' %}">Participaciones</a></li>
                             {% endif %}
                             {% if sesion_catalogos %}<li><a class="dropdown-item" href="{% url 'catalogos:inicio' %}">Tipos de Atención</a></li>{% endif %}
                         </ul>
@@ -152,7 +152,9 @@
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle text-white" href="#" id="menuSGR" role="button" data-bs-toggle="dropdown" aria-expanded="false">{% include 'includes/icono_nav.html' with icono='metas' %}Resultados SGR</a>
                         <ul class="dropdown-menu" aria-labelledby="menuSGR">
-                            {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:periodo_lista' %}">Prioridades y Metas</a></li>{% endif %}
+                            {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:periodo_lista' %}">Períodos SGR</a></li>{% endif %}
+                            {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:meta_lista' %}">Metas</a></li>{% endif %}
+                            {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:indicador_lista' %}">Indicadores</a></li>{% endif %}
                             {% if sesion_informes_sgr %}<li><a class="dropdown-item" href="{% url 'sgr:informe' %}">Informes SGR</a></li>{% endif %}
                             {% if sesion_validar_aportes %}<li><a class="dropdown-item" href="{% url 'sgr:aportes_pendientes' %}">Validar aportes</a></li>{% endif %}
                         </ul>
@@ -205,6 +207,7 @@
     </header>
     {% endif %}
 
+    {% endblock %}
     <main class="container my-4">
         {% if messages and not usar_swal_mensajes %}
             {% for message in messages %}
@@ -226,7 +229,8 @@
 
     <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
     {% if sesion_comunidad_activa %}<script>
-        document.getElementById('menuComunidad').addEventListener('hide.bs.dropdown', function (evento) {
+        var menuComunidad = document.getElementById('menuComunidad');
+        if (menuComunidad) menuComunidad.addEventListener('hide.bs.dropdown', function (evento) {
             evento.preventDefault();
         });
     </script>{% endif %}

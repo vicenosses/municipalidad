@@ -1,7 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{% if object %}Editar{% else %}Nuevo{% endif %} Indicador | SGR{% endblock %}
+{% block extra_css %}
+<style>
+    .ayuda-indicador { position: relative; display: block; width: fit-content; margin: -.1rem 0 .4rem; }
+    .ayuda-indicador-boton { width: 1.35rem; height: 1.35rem; padding: 0; border: 1px solid #a61e1e; border-radius: 50%; background: #fff; color: #a61e1e; font-size: .85rem; font-weight: 700; line-height: 1; }
+    .ayuda-indicador-boton:focus-visible { outline: 3px solid #dc8a8a; outline-offset: 2px; }
+    .ayuda-indicador-texto { display: none; position: absolute; z-index: 20; left: 1.7rem; top: 0; width: min(20rem, 70vw); padding: .7rem .85rem; border: 1px solid #dee2e6; border-radius: .5rem; background: #fff; color: #212529; box-shadow: 0 .25rem .8rem rgba(0,0,0,.15); font-size: .875rem; font-weight: 400; }
+    .ayuda-indicador:hover .ayuda-indicador-texto, .ayuda-indicador:focus-within .ayuda-indicador-texto { display: block; }
+</style>
+{% endblock %}
 {% block content %}
-{% include "sgr/_navegacion.html" %}
 <div class="pagina-cabecera"><div class="pagina-cabecera-etiqueta">Gestión de resultados</div><h2 class="h4 fw-bold mb-4">{% include 'includes/icono_titulo.html' with icono='informes' %}{% if object %}Editar{% else %}Nuevo{% endif %} Indicador</h2></div>
 {% if object %}<p>Meta: <strong>{{ object.meta }}</strong> · Período: <strong>{{ object.meta.periodo }}</strong> · Delegación: <strong>{{ object.meta.delegacion }}</strong></p>{% endif %}
 <form method="post" class="card shadow-sm">
@@ -9,8 +17,20 @@
     <div class="card-body">
         {{ form.non_field_errors }}
         {% for campo in form %}
-        <div class="mb-3">
+        <div class="mb-3"{% if campo.name == 'unidad_personalizada' %} id="campo-unidad-personalizada"{% endif %}>
             <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+            {% if campo.name == 'unidad_medida' or campo.name == 'unidad_personalizada' or campo.name == 'sentido' or campo.name == 'valor_objetivo' or campo.name == 'ponderacion' %}
+            <span class="ayuda-indicador">
+                <button type="button" class="ayuda-indicador-boton" aria-label="Ayuda sobre {{ campo.label }}" aria-describedby="ayuda-{{ campo.name }}">?</button>
+                <span class="ayuda-indicador-texto" role="tooltip" id="ayuda-{{ campo.name }}">
+                    {% if campo.name == 'unidad_medida' %}Indica cómo se medirá el resultado. Por ejemplo, cantidad de actividades, porcentaje, días u horas.
+                    {% elif campo.name == 'unidad_personalizada' %}Escribe el nombre de la unidad cuando selecciones «Otra»; por ejemplo, visitas. Para las demás opciones no es necesario completarla.
+                    {% elif campo.name == 'sentido' %}Elige «Mayor es mejor» si se busca aumentar el resultado, o «Menor es mejor» si se busca reducirlo, por ejemplo, los días de respuesta.
+                    {% elif campo.name == 'valor_objetivo' %}Es el resultado que se espera alcanzar, expresado en la unidad elegida. Por ejemplo, 20 si la meta es realizar 20 visitas.
+                    {% elif campo.name == 'ponderacion' %}Indica cuánto influye este indicador en el resultado de la meta. Por ejemplo, si le asignas un 20 %, al cumplir su objetivo al 100 % aporta 20 puntos porcentuales al resultado de la meta. La suma de las ponderaciones de los indicadores activos de una misma meta no puede superar el 100 %. Puedes dejarla vacía si aún no está definida.{% endif %}
+                </span>
+            </span>
+            {% endif %}
             {{ campo }}
             {% if campo.help_text %}<div class="form-text">{{ campo.help_text }}</div>{% endif %}
             {% if campo.errors %}<div class="text-danger small">{{ campo.errors }}</div>{% endif %}
@@ -20,4 +40,22 @@
         <a href="{% url 'sgr:indicador_lista' %}" class="btn btn-outline-secondary">Volver</a>
     </div>
 </form>
+{% endblock %}
+{% block extra_js %}
+<script>
+    (() => {
+        const unidad = document.getElementById('id_unidad_medida');
+        const contenedor = document.getElementById('campo-unidad-personalizada');
+        const personalizada = document.getElementById('id_unidad_personalizada');
+        if (!unidad || !contenedor || !personalizada) return;
+
+        function actualizarUnidad() {
+            const esOtra = unidad.value === 'otra';
+            contenedor.hidden = !esOtra;
+            personalizada.required = esOtra;
+        }
+        unidad.addEventListener('change', actualizarUnidad);
+        actualizarUnidad();
+    })();
+</script>
 {% endblock %}

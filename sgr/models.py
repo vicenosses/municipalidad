@@ -121,6 +121,7 @@ class Meta(models.Model):
                                   related_name='metas', verbose_name='Delegación')
     nombre = models.CharField('Nombre', max_length=200)
     descripcion = models.TextField('Descripción', blank=True)
+    grupo_compartido = models.UUIDField(null=True, blank=True, editable=False, db_index=True)
     activo = models.BooleanField('Activa', default=True)
     creado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,

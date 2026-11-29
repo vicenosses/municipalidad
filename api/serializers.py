@@ -83,13 +83,25 @@ class MiPerfilSerializer(serializers.ModelSerializer):
 class DelegacionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Delegacion
-        fields = ('id', 'codigo', 'nombre', 'comuna', 'activa')
+        fields = ('id', 'codigo', 'nombre', 'direccion', 'comuna', 'activa')
+        read_only_fields = ('codigo',)
 
 
 class TerritorioSerializer(serializers.ModelSerializer):
     class Meta:
         model = Territorio
-        fields = ('id', 'codigo', 'nombre', 'delegacion', 'activo')
+        fields = ('id', 'codigo', 'nombre', 'descripcion', 'delegacion', 'activo')
+        read_only_fields = ('codigo',)
+
+    def validate(self, attrs):
+        delegacion = attrs.get('delegacion', getattr(self.instance, 'delegacion', None))
+        if delegacion and not delegacion.activa:
+            raise serializers.ValidationError({'delegacion': 'Seleccione una delegación activa.'})
+        if self.instance and delegacion and self.instance.delegacion_id != delegacion.pk:
+            from config.eliminacion import relaciones_existentes
+            if relaciones_existentes(self.instance):
+                raise serializers.ValidationError({'delegacion': 'No se puede trasladar un territorio con registros asociados.'})
+        return attrs
 
 
 class CargoSerializer(serializers.ModelSerializer):

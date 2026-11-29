@@ -165,19 +165,72 @@ class ReadOnlyViewSet(
     pass
 
 
-class DelegacionViewSet(ReadOnlyViewSet):
+class AdministracionTerritorialMixin:
+    http_method_names = ('get', 'post', 'put', 'delete', 'head', 'options')
+    roles_por_accion = {
+        'list': ROLES_VALIDOS, 'retrieve': ROLES_VALIDOS,
+        'create': ('administrador',), 'update': ('administrador',),
+        'destroy': ('administrador',),
+    }
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        objeto = serializer.save()
+        registrar_auditoria(request, 'crear', objeto, 'Registro creado desde API.')
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        objeto = self.get_object()
+        serializer = self.get_serializer(objeto, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        objeto = serializer.save()
+        registrar_auditoria(request, 'editar', objeto, 'Registro actualizado desde API.')
+        return Response(serializer.data)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        objeto = self.get_object()
+        relaciones = relaciones_existentes(objeto)
+        if relaciones:
+            raise ValidationError({'detail': 'No se puede eliminar: existen registros relacionados (' + ', '.join(relaciones) + ').'})
+        try:
+            registrar_auditoria(request, 'eliminar', objeto, 'Registro eliminado desde API.')
+            objeto.delete()
+        except (ProtectedError, RestrictedError) as error:
+            raise ValidationError({'detail': 'No se puede eliminar porque existen registros relacionados.'}) from error
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema_view(
+    create=extend_schema(summary='Crear delegación', examples=[OpenApiExample('Ejemplo de delegación', value={'nombre': 'Delegación de ejemplo', 'comuna': 'La Serena', 'activa': True}, request_only=True)], responses={201: DelegacionSerializer, **RESPUESTAS_ERROR_API}),
+    update=extend_schema(summary='Actualizar delegación', responses={200: DelegacionSerializer, **RESPUESTAS_ERROR_API}),
+    destroy=extend_schema(description='Solo administrador. Se bloquea si hay registros relacionados.', responses={204: None, **RESPUESTAS_ERROR_API}),
+)
+class DelegacionViewSet(AdministracionTerritorialMixin, ReadOnlyViewSet):
     serializer_class = DelegacionSerializer
     queryset = Delegacion.objects.all()
 
     def get_queryset(self):
+        if rol_usuario(self.request.user) == 'administrador' and self.action in ('update', 'destroy'):
+            return Delegacion.objects.select_for_update()
         return delegaciones_autorizadas(self.request.user)
 
 
-class TerritorioViewSet(ReadOnlyViewSet):
+@extend_schema_view(
+    create=extend_schema(summary='Crear territorio', examples=[OpenApiExample('Ejemplo de territorio', value={'nombre': 'Sector de ejemplo', 'descripcion': 'Sector vecinal', 'delegacion': 1, 'activo': True}, request_only=True)], responses={201: TerritorioSerializer, **RESPUESTAS_ERROR_API}),
+    update=extend_schema(summary='Actualizar territorio', responses={200: TerritorioSerializer, **RESPUESTAS_ERROR_API}),
+    destroy=extend_schema(description='Solo administrador. Se bloquea si hay registros relacionados.', responses={204: None, **RESPUESTAS_ERROR_API}),
+)
+class TerritorioViewSet(AdministracionTerritorialMixin, ReadOnlyViewSet):
     serializer_class = TerritorioSerializer
     queryset = Territorio.objects.all()
 
     def get_queryset(self):
+        if rol_usuario(self.request.user) == 'administrador' and self.action in ('update', 'destroy'):
+            return Territorio.objects.select_for_update().select_related('delegacion')
         return filtrar_delegaciones(
             Territorio.objects.filter(activo=True).select_related('delegacion'),
             self.request.user,

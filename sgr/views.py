@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -22,6 +23,7 @@ from sgr.preparacion_cierre import crear_snapshot_cierre, diagnosticar_periodo
 from sgr.permisos import ROLES_ESTADO_META, ROLES_METAS, indicadores_visibles, metas_visibles, puede_crear_meta
 from usuarios.mixins import RolRequiredMixin, obtener_rol
 from usuarios.sesion import get_delegacion_activa
+from usuarios.models import Delegacion
 
 
 class PeriodoConsultaMixin(RolRequiredMixin):
@@ -72,7 +74,8 @@ class PeriodoDetailView(PeriodoConsultaMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['metas'] = metas_visibles(self.request).filter(periodo=self.object).order_by('-activo', 'nombre', 'pk')
+        metas = metas_visibles(self.request).filter(periodo=self.object).order_by('-activo', 'nombre', 'pk')
+        context['metas'] = agrupar_metas_compartidas(metas, self.request)
         context['puede_crear_meta'] = self.object.activo and puede_crear_meta(self.request)
         context['puede_estado_meta'] = obtener_rol(self.request.user) in ROLES_ESTADO_META
         if obtener_rol(self.request.user) == 'administrador' and get_delegacion_activa(self.request) is None:
@@ -233,6 +236,42 @@ class ReabrirPeriodoView(RolRequiredMixin, View):
         return redirect(periodo)
 
 
+def agrupar_metas_compartidas(queryset, request):
+    """Agrupa únicamente conjuntos completos visibles en el contexto global."""
+    if obtener_rol(request.user) != 'administrador' or get_delegacion_activa(request) is not None:
+        return queryset
+    metas = list(queryset)
+    grupos = {meta.grupo_compartido for meta in metas if meta.grupo_compartido}
+    if not grupos:
+        return metas
+    completas = {}
+    for meta in metas_visibles(request).filter(grupo_compartido__in=grupos):
+        completas.setdefault(meta.grupo_compartido, []).append(meta)
+    filtradas = {}
+    for meta in metas:
+        if meta.grupo_compartido:
+            filtradas.setdefault(meta.grupo_compartido, []).append(meta)
+    agrupables = {}
+    for grupo, miembros in filtradas.items():
+        todos = completas[grupo]
+        if (len(miembros) > 1 and {m.pk for m in miembros} == {m.pk for m in todos}
+                and len({(m.periodo_id, m.nombre) for m in todos}) == 1):
+            agrupables[grupo] = sorted(todos, key=lambda m: (m.delegacion.nombre.casefold(), m.pk))
+    resultado = []
+    procesados = set()
+    for meta in metas:
+        grupo = meta.grupo_compartido
+        if grupo not in agrupables:
+            resultado.append(meta)
+        elif grupo not in procesados:
+            meta.delegaciones_compartidas = agrupables[grupo]
+            estados = {miembro.activo for miembro in meta.delegaciones_compartidas}
+            meta.estado_compartido = next(iter(estados)) if len(estados) == 1 else None
+            resultado.append(meta)
+            procesados.add(grupo)
+    return resultado
+
+
 class MetaConsultaMixin(RolRequiredMixin):
     roles_permitidos = ROLES_METAS
     model = Meta
@@ -256,7 +295,7 @@ class MetaListView(MetaConsultaMixin, ListView):
         qs = super().get_queryset().order_by('-activo', '-periodo__fecha_inicio', 'nombre', 'pk')
         self.filtro = MetaFiltroForm(self.request.GET or None, request=self.request)
         if not self.filtro.is_bound:
-            return qs
+            return agrupar_metas_compartidas(qs, self.request)
         if not self.filtro.is_valid():
             return qs.none()
         datos = self.filtro.cleaned_data
@@ -268,7 +307,7 @@ class MetaListView(MetaConsultaMixin, ListView):
             qs = qs.filter(delegacion=datos['delegacion'])
         if datos['buscar']:
             qs = qs.filter(Q(nombre__icontains=datos['buscar']) | Q(descripcion__icontains=datos['buscar']))
-        return qs
+        return agrupar_metas_compartidas(qs, self.request)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -385,6 +424,33 @@ class MetaGuardarMixin(MetaConsultaMixin):
 class MetaCreateView(MetaGuardarMixin, CreateView):
     def test_func(self):
         return super().test_func() and puede_crear_meta(self.request)
+
+    def form_valid(self, form):
+        if not getattr(form, 'todas_delegaciones', False):
+            return super().form_valid(form)
+        try:
+            with transaction.atomic():
+                periodo = Periodo.objects.select_for_update().get(pk=form.cleaned_data['periodo'].pk)
+                delegaciones = list(Delegacion.objects.select_for_update().filter(activa=True).order_by('pk'))
+                if not delegaciones:
+                    raise ValidationError('No hay delegaciones activas disponibles.')
+                grupo_compartido = uuid4()
+                for delegacion in delegaciones:
+                    meta = Meta(periodo=periodo, delegacion=delegacion,
+                                nombre=form.cleaned_data['nombre'],
+                                descripcion=form.cleaned_data['descripcion'], creado_por=self.request.user,
+                                grupo_compartido=grupo_compartido)
+                    try:
+                        meta.save()
+                    except ValidationError as error:
+                        raise ValidationError(f'{delegacion.nombre}: {" ".join(error.messages)}') from error
+                    registrar_auditoria(self.request, 'crear_meta', meta,
+                        f'Se creó la meta "{meta.nombre}" para el período "{periodo}" en la delegación "{delegacion}".')
+        except ValidationError as error:
+            form.add_error(None, ' '.join(error.messages))
+            return self.form_invalid(form)
+        messages.success(self.request, f'Meta creada para {len(delegaciones)} delegaciones activas.')
+        return redirect('sgr:meta_lista')
 
 
 class MetaUpdateView(MetaGuardarMixin, UpdateView):

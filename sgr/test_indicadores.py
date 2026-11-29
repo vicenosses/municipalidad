@@ -412,7 +412,7 @@ class IndicadorIntegracionTests(DatosIndicadoresMixin, TestCase):
         for url in (self.url_indicador('lista'), self.meta_a.get_absolute_url(), self.periodo.get_absolute_url()):
             respuesta = self.client.get(url)
             self.assertContains(respuesta, 'href="/sgr/periodos/"')
-            self.assertContains(respuesta, 'Prioridades y Metas', count=1)
+            self.assertContains(respuesta, 'Períodos SGR', count=1)
             self.assertContains(
                 respuesta,
                 'alt="SGR - Municipalidad de La Serena"',

@@ -9,13 +9,14 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView
 from auditoria.utils import registrar_auditoria
 from sgr.forms import IndicadorFiltroForm, IndicadorForm
 from sgr.calculos import calcular_avance_indicador, calcular_resultado_indicador
-from sgr.models import Indicador
+from sgr.models import Indicador, Meta
 from sgr.ponderaciones import ponderar_resultado
 from sgr.permisos import (
     ROLES_ESTADO_META, ROLES_METAS, indicador_modificable, indicadores_visibles,
     metas_visibles, puede_crear_meta,
 )
 from usuarios.mixins import RolRequiredMixin, obtener_rol
+from usuarios.sesion import get_delegacion_activa
 
 
 class IndicadorConsultaMixin(RolRequiredMixin):
@@ -123,6 +124,39 @@ class IndicadorGuardarMixin(IndicadorConsultaMixin):
 class IndicadorCreateView(IndicadorGuardarMixin, CreateView):
     def test_func(self):
         return super().test_func() and puede_crear_meta(self.request)
+
+    def form_valid(self, form):
+        grupo = getattr(form, 'grupo_compartido', None)
+        if not grupo:
+            return super().form_valid(form)
+        if obtener_rol(self.request.user) != 'administrador' or get_delegacion_activa(self.request) is not None:
+            raise PermissionDenied
+        try:
+            with transaction.atomic():
+                metas = list(Meta.objects.select_for_update().filter(
+                    grupo_compartido=grupo, activo=True, periodo__activo=True,
+                    delegacion__activa=True,
+                ).select_related('delegacion', 'periodo').order_by('pk'))
+                if len(metas) < 2 or form.cleaned_data['meta'].pk not in {meta.pk for meta in metas}:
+                    raise ValidationError('La meta compartida cambió. Recargue la página e inténtelo nuevamente.')
+                for meta in metas:
+                    indicador = Indicador(meta=meta, creado_por=self.request.user, **{
+                        campo: form.cleaned_data[campo] for campo in (
+                            'nombre', 'descripcion', 'unidad_medida', 'unidad_personalizada',
+                            'sentido', 'valor_objetivo', 'ponderacion',
+                        )
+                    })
+                    try:
+                        indicador.save()
+                    except ValidationError as error:
+                        raise ValidationError(f'{meta.delegacion.nombre}: {" ".join(error.messages)}') from error
+                    registrar_auditoria(self.request, 'crear_indicador', indicador,
+                        f'Se creó el indicador "{indicador.nombre}" para la meta "{meta.nombre}" en "{meta.delegacion.nombre}".')
+        except ValidationError as error:
+            form.add_error(None, ' '.join(error.messages))
+            return self.form_invalid(form)
+        messages.success(self.request, f'Indicador creado para {len(metas)} delegaciones.')
+        return redirect('sgr:indicador_lista')
 
 
 class IndicadorUpdateView(IndicadorGuardarMixin, UpdateView):

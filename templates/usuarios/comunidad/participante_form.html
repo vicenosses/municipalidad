@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}{% if participacion %}Editar{% else %}Agregar{% endif %} participante | SGR{% endblock %}
+{% block content %}
+<div class="pagina-cabecera mb-4"><div class="pagina-cabecera-etiqueta">Territorio y comunidad</div><h2 class="h4 fw-bold">{% include 'includes/icono_titulo.html' with icono='comunidad' %}{% if participacion %}Editar{% else %}Agregar{% endif %} participante</h2></div>
+<p><strong>Junta:</strong> {{ junta.nombre }} · <strong>Delegación:</strong> {{ junta.territorio.delegacion.nombre }}</p>
+<form method="post" class="card shadow-sm">{% csrf_token %}<div class="card-body">
+    {{ form.non_field_errors }}
+    {% for campo in form %}<div class="mb-3"><label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label> {{ campo }}{% if campo.help_text %}<div class="form-text">{{ campo.help_text }}</div>{% endif %}{% if campo.errors %}<div class="text-danger small">{{ campo.errors }}</div>{% endif %}</div>{% endfor %}
+    <button class="btn btn-custom-red" type="submit">Guardar</button>
+    <a class="btn btn-outline-secondary" href="{% url 'usuarios:comunidad_detalle' 'juntas' junta.pk %}">Cancelar</a>
+</div></form>
+{% endblock %}
