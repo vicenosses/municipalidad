@@ -61,7 +61,7 @@ def exportar_informe_excel(informe):
         'Objetivo', 'Resultado actual', 'Cumplimiento (%)', 'Estado de cumplimiento',
         'Ponderación (%)', 'Resultado ponderado (pp)', 'Estado de ponderación', 'Base utilizada',
         'Sin valor validado', 'Sin duración calculable', 'Observaciones'])
-    _agregar_fila(asignaciones, ['Funcionario', 'Delegación', 'Meta', 'Período', 'Objetivo',
+    _agregar_fila(asignaciones, ['Funcionario', 'Delegación', 'Meta', 'Indicadores asignados', 'Período', 'Objetivo',
         'Ponderación (%)', 'Aportes aprobados y ponderados', 'Cumplimiento aplicable (%)',
         'Resultado ponderado (%)'])
     _agregar_fila(actividades, ['Fecha', 'Título', 'Responsable', 'Delegación', 'Territorio',
@@ -98,7 +98,9 @@ def exportar_informe_excel(informe):
         asignacion = resultado.asignacion
         _agregar_fila(asignaciones, [
             asignacion.funcionario.get_full_name() or asignacion.funcionario.get_username(),
-            str(asignacion.meta.delegacion), asignacion.meta.nombre, periodo.nombre,
+            str(asignacion.meta.delegacion), asignacion.meta.nombre,
+            ', '.join(indicador.nombre for indicador in asignacion.indicadores.all()) or 'Indicadores históricos de la meta',
+            periodo.nombre,
             asignacion.cantidad_objetivo, asignacion.ponderacion, resultado.cantidad,
             resultado.cumplimiento_aplicable, resultado.resultado_ponderado,
         ])

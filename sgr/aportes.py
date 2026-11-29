@@ -24,8 +24,13 @@ def indicadores_para_actividad(fecha, delegacion, funcionario=None):
         meta__periodo__fecha_inicio__lte=fecha, meta__periodo__fecha_fin__gte=fecha,
     ).select_related('meta__periodo', 'meta__delegacion')
     if funcionario is not None:
-        consulta = consulta.filter(meta__asignaciones__funcionario=funcionario,
-                                   meta__asignaciones__activa=True)
+        consulta = consulta.filter(
+            meta__asignaciones__funcionario=funcionario,
+            meta__asignaciones__activa=True,
+        ).filter(
+            Q(meta__asignaciones__indicadores__isnull=True)
+            | Q(meta__asignaciones__indicadores__pk=F('pk'))
+        )
     return consulta
 
 

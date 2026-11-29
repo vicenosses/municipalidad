@@ -42,7 +42,7 @@
     <div class="card-header bg-white">
         <h3 id="meta-{{ fila.meta.pk }}" class="h5 mb-1">{% if informe.puede_ver_detalle %}<a href="{{ fila.meta.get_absolute_url }}">{{ fila.meta.nombre }}</a>{% else %}{{ fila.meta.nombre }}{% endif %}</h3>
         <p class="mb-2">Delegación: {{ fila.meta.delegacion }}</p>
-        <span class="badge text-wrap {% if fila.semaforo.estado == 'verde' %}bg-success{% elif fila.semaforo.estado == 'rojo' %}bg-danger{% elif fila.semaforo.estado == 'naranjo' %}text-dark{% else %}bg-secondary{% endif %}"{% if fila.semaforo.estado == 'naranjo' %} style="background-color: #ffe5d0"{% endif %}>{{ fila.semaforo.texto }}</span>
+        <span class="badge text-wrap {% if fila.semaforo.estado == 'verde' %}bg-success{% elif fila.semaforo.estado == 'rojo' %}bg-danger{% elif fila.semaforo.estado == 'amarillo' %}text-dark{% else %}bg-secondary{% endif %}"{% if fila.semaforo.estado == 'amarillo' %} style="background-color: #fff3cd"{% endif %}>{{ fila.semaforo.texto }}</span>
         {% if fila.resultado.cobertura_calculable < 100 %}<small class="d-block text-muted mt-2">Cobertura parcial: el semáforo representa solo la parte calculable de esta meta.</small>{% endif %}
     </div>
     {% include "sgr/metas/_resultados.html" with resultado_meta=fila.resultado solo_lectura=True puede_ver_detalle=informe.puede_ver_detalle %}
@@ -123,7 +123,7 @@
         No se agrega un porcentaje global entre metas, porque no existe una ponderación entre ellas.</p>
     <p>El avance esperado usa un calendario inclusivo: incluye ambos extremos y el día de consulta completo;
         no descuenta feriados, licencias, vacaciones, emergencias ni tiempos compensatorios.
-        Verde: real ≥ esperado; naranjo: desde el 60% del esperado y por debajo de él; rojo: inferior al 60%.
+        Verde: ratio sobre el umbral configurado; amarillo: desde el umbral amarillo; rojo: inferior al umbral amarillo.
         Sin clasificación cuando no haya datos válidos o el esperado sea cero. Se permite superar el 100%.
         La regla especial de pendientes en tubo está fuera de este cálculo.</p>
 </div>

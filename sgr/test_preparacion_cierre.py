@@ -66,6 +66,18 @@ from sgr.test_aportes import DatosAportesMixin
 
 
 class DiagnosticoCierreDetalladoTests(DatosAportesMixin, TestCase):
+    def test_snapshot_conserva_indicadores_de_cada_asignacion(self):
+        from sgr.preparacion_cierre import crear_snapshot_cierre
+
+        asignacion = AsignacionMeta.objects.get(
+            meta=self.meta_a, funcionario=self.usuarios['funcionario'],
+        )
+        asignacion.indicadores.set([self.indicador_a])
+        snapshot = crear_snapshot_cierre(self.periodo)
+        fila = next(item for item in snapshot['asignaciones'] if item['id'] == asignacion.pk)
+        self.assertEqual(fila['indicadores_ids'], [self.indicador_a.pk])
+        self.assertEqual(fila['indicadores'], [self.indicador_a.nombre])
+
     def test_muestra_pendientes_y_metas_sin_asignacion_al_admin_global(self):
         aporte = self.asociar()
         self.entrar('administrador')

@@ -10,6 +10,10 @@ from usuarios.models import Delegacion, Territorio
 
 
 class AtencionCiudadana(models.Model):
+    class TipoOrigen(models.TextChoices):
+        INTERNA = 'interna', 'Interna (actividad creada por el funcionario)'
+        EXTERNA = 'externa', 'Externa (solicitada por un vecino)'
+
     class Estado(models.TextChoices):
         REGISTRADA = 'registrada', 'Pendiente'
         EN_PROCESO = 'en_proceso', 'En proceso'
@@ -26,6 +30,14 @@ class AtencionCiudadana(models.Model):
         default=Estado.REGISTRADA,
     )
     activo = models.BooleanField('Habilitada', default=True)
+    tipo_origen = models.CharField(
+        'Origen del registro', max_length=10, choices=TipoOrigen.choices,
+        default=TipoOrigen.INTERNA,
+    )
+    vecino_solicitante = models.ForeignKey(
+        'usuarios.Vecino', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='actividades_solicitadas', verbose_name='Vecino solicitante',
+    )
     origen = models.CharField('Origen', max_length=180, blank=True)
     avance = models.PositiveSmallIntegerField('Avance (%)', default=0)
     apoyo_requerido = models.TextField('Apoyo requerido', blank=True)
@@ -107,6 +119,14 @@ class AtencionCiudadana(models.Model):
             from usuarios.models import Territorio
             if not Territorio.objects.filter(pk=self.territorio_id, delegacion_id=self.delegacion_id).exists():
                 raise ValidationError({'territorio': 'El territorio debe pertenecer a la delegación de la actividad.'})
+        if self.tipo_origen == self.TipoOrigen.INTERNA:
+            self.vecino_solicitante = None
+        elif self.tipo_origen == self.TipoOrigen.EXTERNA and not self.vecino_solicitante_id:
+            raise ValidationError({'vecino_solicitante': 'Una actividad externa requiere un vecino solicitante.'})
+        elif self.tipo_origen == self.TipoOrigen.EXTERNA:
+            if self.vecino_solicitante.territorio.delegacion_id != self.delegacion_id:
+                raise ValidationError({'vecino_solicitante': 'El vecino debe pertenecer a la delegación de la actividad.'})
+            self.solicitante = str(self.vecino_solicitante)
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

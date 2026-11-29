@@ -30,13 +30,14 @@
     <div class="card-body">
         <p class="text-muted">El cumplimiento individual considera aportes revisados como «Cumple». El dashboard general mantiene su cálculo anterior.</p>
         <div class="table-responsive"><table class="table align-middle">
-            <thead><tr><th>Funcionario</th><th>Objetivo</th><th>Revisadas</th><th>Cumplimiento</th><th>Ponderación</th><th>Estado</th><th>Acción</th></tr></thead>
+            <thead><tr><th>Funcionario</th><th>Indicadores asignados</th><th>Objetivo</th><th>Revisadas</th><th>Cumplimiento</th><th>Ponderación</th><th>Estado</th><th>Acción</th></tr></thead>
             <tbody>{% for resultado in resultados_asignaciones %}{% with asignacion=resultado.asignacion %}<tr>
                 <td>{{ asignacion.funcionario.get_full_name|default:asignacion.funcionario.username }}</td>
-                <td>{{ asignacion.cantidad_objetivo }}</td><td>{{ resultado.cantidad }}</td><td>{{ resultado.cumplimiento|floatformat:2 }} % (aplicable: {{ resultado.cumplimiento_aplicable|floatformat:2 }} %)</td><td>{{ asignacion.ponderacion }} %</td>
+                <td>{% for indicador in asignacion.indicadores.all %}{{ indicador.nombre }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">Indicadores históricos de la meta</span>{% endfor %}</td>
+                <td>{{ asignacion.cantidad_objetivo }}</td><td>{{ resultado.cantidad }}</td><td>{{ resultado.cumplimiento|floatformat:2 }} % (aplicable: {{ resultado.cumplimiento_aplicable|floatformat:2 }} %){% if resultado.tope_aplicado %}<small class="d-block text-muted">Tope aplicado</small>{% endif %}</td><td>{{ asignacion.ponderacion }} %</td>
                 <td>{% if asignacion.activa %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-danger">Inactiva</span>{% endif %}</td>
-                <td>{% if meta.activo and meta.periodo.activo %}<a class="btn btn-sm btn-outline-primary" href="{% url 'sgr:asignacion_editar' meta.pk asignacion.pk %}">Editar</a>{% endif %}</td>
-            </tr>{% endwith %}{% empty %}<tr><td colspan="7">Todavía no hay asignaciones.</td></tr>{% endfor %}</tbody>
+                <td>{% if meta.activo and meta.periodo.activo %}<a class="btn btn-sm btn-outline-primary" href="{% url 'sgr:asignacion_editar' meta.pk asignacion.pk %}">Editar</a>{% if not asignacion.activa %}<form method="post" class="d-inline" action="{% url 'sgr:activar_planificacion' meta.periodo_id asignacion.funcionario_id %}">{% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-success">Activar plan del funcionario</button></form>{% endif %}{% endif %}</td>
+            </tr>{% endwith %}{% empty %}<tr><td colspan="8">Todavía no hay asignaciones.</td></tr>{% endfor %}</tbody>
         </table></div>
     </div>
 </section>

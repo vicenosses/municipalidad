@@ -7,9 +7,15 @@ from usuarios.models import Delegacion
 
 
 class AsignacionMetaForm(forms.ModelForm):
+    indicadores = forms.ModelMultipleChoiceField(
+        label='Indicadores de esta asignación', queryset=Indicador.objects.none(),
+        required=False, widget=forms.CheckboxSelectMultiple,
+        help_text='Selecciona qué indicadores aportan a la meta de este funcionario durante el período.',
+    )
+
     class Meta:
         model = AsignacionMeta
-        fields = ('funcionario', 'cantidad_objetivo', 'ponderacion', 'observacion', 'activa')
+        fields = ('funcionario', 'indicadores', 'cantidad_objetivo', 'ponderacion', 'observacion')
         widgets = {
             'funcionario': forms.Select(attrs={'class': 'form-select'}),
             'cantidad_objetivo': forms.NumberInput(attrs={'class': 'form-control', 'min': '0.01', 'step': '0.01'}),
@@ -22,11 +28,21 @@ class AsignacionMetaForm(forms.ModelForm):
         from django.contrib.auth import get_user_model
         super().__init__(*args, **kwargs)
         self.instance.meta = meta
+        indicadores = Indicador.objects.filter(meta=meta, activo=True).order_by('nombre', 'pk')
+        self.fields['indicadores'].queryset = indicadores
+        self.fields['indicadores'].required = indicadores.exists()
+        if self.instance.pk and not self.instance.indicadores.exists():
+            # Asignaciones anteriores a este campo seguían todos los indicadores de la Meta.
+            self.initial['indicadores'] = indicadores
         self.fields['funcionario'].queryset = get_user_model().objects.filter(
             is_active=True, perfil__activo=True, perfil__delegaciones=meta.delegacion,
         ).distinct().order_by('last_name', 'first_name', 'username')
         if self.instance.pk:
             self.fields['funcionario'].disabled = True
+        else:
+            # Las asignaciones se preparan como borrador y se activan en bloque
+            # cuando la ponderación completa del funcionario llega al objetivo.
+            self.instance.activa = False
 from usuarios.sesion import get_delegacion_activa
 
 

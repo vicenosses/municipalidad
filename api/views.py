@@ -1409,11 +1409,36 @@ class DashboardView(APIView):
             ),
             'mensaje': contexto['mensaje'],
             'avance_esperado': contexto['esperado'],
+            'parametros': {
+                'tope_cumplimiento': contexto['parametros_sgr']['tope_cumplimiento'],
+                'suma_ponderaciones_esperada': contexto['parametros_sgr']['suma_ponderaciones_esperada'],
+                'umbral_semaforo_verde': contexto['parametros_sgr']['umbral_semaforo_verde'],
+                'umbral_semaforo_amarillo': contexto['parametros_sgr']['umbral_semaforo_amarillo'],
+            },
             'conteos': contexto['conteos'],
             'total_metas': contexto['total_metas'],
             'metas_calculables': contexto['metas_calculables'],
             'metas_incompletas': contexto['metas_incompletas'],
             'metas': filas,
+            'resultado_equipo': (
+                {
+                    'resultado_promedio': contexto['resultado_equipo'].resultado_promedio,
+                    'avance_global_promedio': contexto['resultado_equipo'].avance_global_promedio,
+                    'cantidad_funcionarios': contexto['resultado_equipo'].cantidad_funcionarios,
+                }
+                if contexto.get('resultado_equipo') else None
+            ),
+            'funcionarios': [
+                {
+                    'id': fila.funcionario.pk,
+                    'nombre': etiqueta_usuario(fila.funcionario),
+                    'resultado_funcionario': fila.resultado_funcionario,
+                    'avance_global': fila.avance_global,
+                    'semaforo': fila.semaforo.estado,
+                    'semaforo_texto': fila.semaforo.texto,
+                }
+                for fila in contexto.get('resultados_funcionarios', [])
+            ],
         })
 
 

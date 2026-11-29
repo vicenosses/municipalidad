@@ -13,7 +13,7 @@ def diagnosticar_periodo(periodo):
     asignaciones = AsignacionMeta.objects.filter(
         meta__periodo=periodo, meta__activo=True, activa=True,
     ).select_related('meta__delegacion', 'funcionario').order_by(
-        'funcionario__username', 'meta__nombre', 'pk')
+        'funcionario__username', 'meta__nombre', 'pk').prefetch_related('indicadores')
     pendientes = AporteIndicador.objects.filter(
         indicador__meta__periodo=periodo,
         estado__in=(AporteIndicador.Estado.PENDIENTE, AporteIndicador.Estado.REQUIERE_CORRECCION),
@@ -22,19 +22,29 @@ def diagnosticar_periodo(periodo):
     funcionarios = list(asignaciones.values(
         'funcionario_id', 'funcionario__username', 'funcionario__first_name', 'funcionario__last_name',
     ).annotate(cantidad=Count('id'), ponderacion=Sum('ponderacion')).order_by('funcionario__username'))
+    resultados = []
+    asignaciones_invalidas = 0
     conteos = AporteIndicador.objects.filter(
         indicador__meta__periodo=periodo,
         actividad__fecha__range=(periodo.fecha_inicio, periodo.fecha_fin),
         estado=AporteIndicador.Estado.CUMPLE,
-    ).values('indicador__meta_id', 'actividad__responsable_id').annotate(total=Count('pk'))
-    cantidades = {(fila['indicador__meta_id'], fila['actividad__responsable_id']): fila['total'] for fila in conteos}
-    resultados = []
-    asignaciones_invalidas = 0
+    ).values(
+        'indicador__meta_id', 'actividad__responsable_id', 'indicador_id',
+    ).annotate(cantidad=Count('pk'))
+    cantidades = {
+        (fila['indicador__meta_id'], fila['actividad__responsable_id'], fila['indicador_id']): fila['cantidad']
+        for fila in conteos
+    }
     for asignacion in asignaciones:
         if not asignacion.cantidad_objetivo or asignacion.cantidad_objetivo <= 0:
             asignaciones_invalidas += 1
             continue
-        cantidad = cantidades.get((asignacion.meta_id, asignacion.funcionario_id), 0)
+        ids_indicadores = {indicador.pk for indicador in asignacion.indicadores.all()}
+        cantidad = sum(
+            total for (meta_id, funcionario_id, indicador_id), total in cantidades.items()
+            if meta_id == asignacion.meta_id and funcionario_id == asignacion.funcionario_id
+            and (not ids_indicadores or indicador_id in ids_indicadores)
+        )
         resultados.append(calcular_resultado_con_cantidad(asignacion, cantidad))
     return {
         'metas_activas': metas.count(), 'metas_sin_asignacion': sin_asignacion.count(),
@@ -91,7 +101,7 @@ def crear_snapshot_cierre(periodo):
     asignaciones = []
     for asignacion in AsignacionMeta.objects.filter(
         meta__periodo=periodo, activa=True,
-    ).select_related('meta', 'funcionario'):
+    ).select_related('meta', 'funcionario').prefetch_related('indicadores'):
         resultado = calcular_resultado_asignacion(asignacion)
         asignaciones.append({
             'id': asignacion.pk,
@@ -99,6 +109,8 @@ def crear_snapshot_cierre(periodo):
             'meta': asignacion.meta.nombre,
             'funcionario_id': asignacion.funcionario_id,
             'funcionario': asignacion.funcionario.get_username(),
+            'indicadores_ids': [indicador.pk for indicador in asignacion.indicadores.all()],
+            'indicadores': [indicador.nombre for indicador in asignacion.indicadores.all()],
             'cantidad_objetivo': str(asignacion.cantidad_objetivo),
             'ponderacion': str(asignacion.ponderacion),
             'actividades_aprobadas_ponderadas': resultado.cantidad,

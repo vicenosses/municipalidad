@@ -38,9 +38,45 @@ class AsignacionesIndividualesTests(DatosMetasMixin, TestCase):
         respuesta = self.client.post(url, {'funcionario': self.usuarios['funcionario'].pk,
             'cantidad_objetivo': '80', 'ponderacion': '20', 'observacion': '', 'activa': 'on'})
         self.assertEqual(respuesta.status_code, 302)
-        self.assertTrue(AsignacionMeta.objects.filter(meta=self.meta_a).exists())
+        asignacion = AsignacionMeta.objects.get(meta=self.meta_a)
+        self.assertFalse(asignacion.activa)
         self.entrar('funcionario')
         self.assertIn(self.client.get(url).status_code, (403, 404))
+
+
+class ActivacionPlanificacionTests(DatosMetasMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.meta_dos = self.crear_meta(nombre='Meta planificación dos')
+
+    def asignar(self, meta, ponderacion):
+        return AsignacionMeta.objects.create(
+            meta=meta, funcionario=self.usuarios['funcionario'],
+            cantidad_objetivo=10, ponderacion=ponderacion, activa=False,
+        )
+
+    def test_activa_plan_completo_en_bloque_y_audita(self):
+        from auditoria.models import RegistroAuditoria
+
+        primera = self.asignar(self.meta_a, 60)
+        segunda = self.asignar(self.meta_dos, 40)
+        self.entrar('administrador')
+        respuesta = self.client.post(reverse('sgr:activar_planificacion', args=[
+            self.periodo.pk, self.usuarios['funcionario'].pk,
+        ]))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(AsignacionMeta.objects.filter(pk__in=[primera.pk, segunda.pk], activa=True).count() == 2)
+        self.assertEqual(RegistroAuditoria.objects.filter(accion='activar_asignacion_meta').count(), 2)
+
+    def test_no_activa_plan_con_suma_incompleta(self):
+        asignacion = self.asignar(self.meta_a, 60)
+        self.entrar('administrador')
+        respuesta = self.client.post(reverse('sgr:activar_planificacion', args=[
+            self.periodo.pk, self.usuarios['funcionario'].pk,
+        ]))
+        self.assertEqual(respuesta.status_code, 302)
+        asignacion.refresh_from_db()
+        self.assertFalse(asignacion.activa)
 
 
 class CalculoAsignacionTests(DatosAportesMixin, TestCase):
@@ -61,6 +97,38 @@ class CalculoAsignacionTests(DatosAportesMixin, TestCase):
         asignacion.activa = False
         asignacion.save()
         self.assertFalse(indicadores_para_actividad(self.actividad.fecha, self.a, usuario).exists())
+
+    def test_asignacion_limita_indicadores_disponibles_y_aportes_contabilizados(self):
+        from sgr.aportes import indicadores_para_actividad
+        from sgr.asignaciones import aportes_asignacion
+
+        usuario = self.usuarios['funcionario']
+        asignacion = AsignacionMeta.objects.create(
+            meta=self.meta_a, funcionario=usuario, cantidad_objetivo=100, ponderacion=10,
+        )
+        asignacion.indicadores.set([self.indicador_a])
+
+        disponibles = indicadores_para_actividad(self.actividad.fecha, self.a, usuario)
+        self.assertIn(self.indicador_a, disponibles)
+        self.assertNotIn(self.otro_indicador, disponibles)
+
+        aporte = self.asociar(self.indicador_a)
+        AporteIndicador.objects.filter(pk=aporte.pk).update(estado=AporteIndicador.Estado.CUMPLE)
+        self.assertEqual(aportes_asignacion(asignacion).count(), 1)
+
+    def test_formulario_de_asignacion_guarda_indicadores_seleccionados(self):
+        asignacion = AsignacionMeta.objects.create(
+            meta=self.meta_a, funcionario=self.usuarios['funcionario'],
+            cantidad_objetivo=100, ponderacion=10,
+        )
+        self.entrar('administrador')
+        url = reverse('sgr:asignacion_editar', args=[self.meta_a.pk, asignacion.pk])
+        respuesta = self.client.post(url, {
+            'cantidad_objetivo': '100', 'ponderacion': '10',
+            'observacion': '', 'activa': 'on', 'indicadores': [self.indicador_a.pk],
+        })
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(list(asignacion.indicadores.values_list('pk', flat=True)), [self.indicador_a.pk])
 
     def test_cuenta_aportes_revisados_y_aplica_tope(self):
         asignacion = AsignacionMeta.objects.create(meta=self.meta_a, funcionario=self.usuarios['funcionario'],

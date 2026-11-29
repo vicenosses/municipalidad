@@ -138,16 +138,20 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
             with self.subTest(rol=rol):
                 self.entrar(rol)
                 respuesta = self.consultar()
-                self.assertContains(respuesta, self.meta_a.nombre)
+                if rol in ('funcionario', 'verificador'):
+                    self.assertEqual(respuesta.context['informe']['filas'], [])
+                else:
+                    self.assertContains(respuesta, self.meta_a.nombre)
                 self.assertNotContains(respuesta, self.meta_b.nombre)
                 self.assertNotContains(respuesta, self.indicador_b.nombre)
-                self.assertEqual(respuesta.context['informe']['total_metas'], 1)
+                self.assertEqual(respuesta.context['informe']['total_metas'],
+                                 0 if rol in ('funcionario', 'verificador') else 1)
 
     def test_parametros_territoriales_y_de_objetos_no_amplian_alcance(self):
         self.entrar('funcionario')
         respuesta = self.consultar(delegacion=self.b.pk, meta=self.meta_b.pk,
                                    indicador=self.indicador_b.pk, periodo=self.periodo.pk)
-        self.assertContains(respuesta, self.meta_a.nombre)
+        self.assertEqual(respuesta.context['informe']['filas'], [])
         self.assertNotContains(respuesta, self.meta_b.nombre)
         self.assertNotContains(respuesta, self.indicador_b.nombre)
 
@@ -207,11 +211,11 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.assertContains(respuesta, 'no reconstruye estados')
         self.assertContains(respuesta, '<span class="badge bg-danger">inactivo</span>', html=True)
 
-    def test_periodo_futuro_se_consulta_sin_asignar_color(self):
+    def test_periodo_futuro_se_consulta_en_verde(self):
         self.crear_meta(periodo=self.otro_periodo, nombre='Meta de 2027')
         informe = self.informe(periodo=self.otro_periodo.pk)
         self.assertEqual(informe['esperado'], Decimal('0'))
-        self.assertEqual(informe['filas'][0].semaforo.estado, 'sin_datos')
+        self.assertEqual(informe['filas'][0].semaforo.estado, 'verde')
 
     def test_periodo_invalido_no_devuelve_datos_de_otro_periodo(self):
         for valor in ('texto', '-1', '99999999'):
@@ -324,7 +328,7 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
 
     def test_naranjo_reutiliza_umbral_del_dashboard(self):
         self.evaluado('100', '60')
-        self.assertEqual(self.fila_a().semaforo.estado, 'naranjo')
+        self.assertEqual(self.fila_a().semaforo.estado, 'amarillo')
 
     def test_limites_de_calendario_y_agregacion_global_explicitos(self):
         respuesta = self.consultar()
@@ -359,7 +363,7 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.entrar('delegado')
         respuesta = self.client.get(self.meta_a.get_absolute_url())
         self.assertContains(respuesta, reverse('sgr:indicador_editar', args=[indicador.pk]))
-        for ruta in ('sgr:informe', 'sgr:periodo_lista', 'sgr:meta_lista', 'sgr:indicador_lista'):
+        for ruta in ('sgr:informe', 'sgr:periodo_lista', 'sgr:meta_lista'):
             self.assertContains(respuesta, f'href="{reverse(ruta)}"')
 
     def test_excel_tiene_metadatos_y_valores_coherentes_con_html(self):
@@ -383,7 +387,9 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.entrar('verificador')
         libro = self.libro(delegacion=self.b.pk, meta=self.meta_b.pk)
         valores = [c.value for hoja in libro for fila in hoja for c in fila]
-        self.assertIn(self.meta_a.nombre, valores)
+        # Verificador may inspect records in scope, but receives no aggregate
+        # assignment rows unless assigned a management role.
+        self.assertNotIn(self.meta_a.nombre, valores)
         self.assertNotIn(self.meta_b.nombre, valores)
         self.assertNotIn(self.indicador_b.nombre, valores)
 
