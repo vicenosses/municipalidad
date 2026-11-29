@@ -27,7 +27,7 @@
     .inicio-nota { max-width: 75rem; line-height: 1.6; }
     .semaforo { display: inline-block; border-radius: .4rem; padding: .35rem .6rem; font-weight: 600; }
     .semaforo-verde { background: #d1e7dd; color: #0a3622; }
-    .semaforo-naranjo { background: #ffe5d0; color: #773300; }
+    .semaforo-amarillo { background: #fff3cd; color: #664d03; }
     .semaforo-rojo { background: #f8d7da; color: #58151c; }
     .semaforo-sin_datos { background: #e9ecef; color: #343a40; }
 </style>
@@ -38,7 +38,10 @@
         <div class="inicio-etiqueta mb-1">Resumen general</div>
         <h2 class="h3 fw-bold mb-2">{% include 'includes/icono_titulo.html' with icono='inicio' %}Dashboard SGR</h2>
         <p class="text-muted mb-2">Consulta las actividades y el avance de las metas de tu contexto.</p>
-        <div class="inicio-contexto"><span class="inicio-fecha">{% include "includes/icono_nav.html" with icono="agenda" %} Fecha de corte: <strong class="text-dark">{{ dashboard.fecha_corte|date:"d/m/Y" }}</strong></span></div>
+        <div class="inicio-contexto">
+            <span class="inicio-fecha">{% include "includes/icono_nav.html" with icono="agenda" %} Fecha de corte: <strong class="text-dark">{{ dashboard.fecha_corte|date:"d/m/Y" }}</strong></span>
+            <span class="inicio-fecha">Actualizado: <strong class="text-dark">{{ dashboard_actualizado_en|date:"d/m/Y H:i" }}</strong></span>
+        </div>
     </div>
     {% if sesion_informes_sgr %}<a class="btn btn-outline-secondary" href="{% url 'sgr:informe' %}">Consultar informe SGR</a>{% endif %}
 </div>
@@ -121,8 +124,29 @@
         <tbody>{% for fila in metas_individuales %}<tr>
             <td><a href="{% url 'sgr:mi_asignacion' fila.resultado.asignacion.pk %}">{{ fila.resultado.asignacion.meta.nombre }}</a></td>
             <td>{{ fila.resultado.asignacion.cantidad_objetivo }}</td><td>{{ fila.resultado.cantidad }}</td>
-            <td>{{ fila.resultado.cumplimiento_aplicable|floatformat:2 }} %</td>
+            <td>{{ fila.resultado.cumplimiento|floatformat:2 }} %{% if fila.resultado.tope_aplicado %}<small class="d-block text-muted">Tope aplicado: {{ fila.resultado.cumplimiento_aplicable|floatformat:2 }} %</small>{% endif %}</td>
             <td>{{ fila.resultado.resultado_ponderado|floatformat:2 }} de {{ fila.resultado.asignacion.ponderacion }} %</td>
+            <td><span class="semaforo semaforo-{{ fila.semaforo.estado }}">{{ fila.semaforo.texto }}</span></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+{% endif %}
+{% if dashboard.resultados_funcionarios and sesion_rol_codigo != 'funcionario' %}
+<section class="card shadow-sm mt-4 mb-4">
+    <div class="card-header bg-white">
+        <h3 class="h5 fw-bold mb-1">Resultados por funcionario</h3>
+        <p class="small text-muted mb-0">El resultado del equipo es el promedio simple. El resultado individual suma sus ponderaciones y se compara con {{ dashboard.parametros_sgr.suma_ponderaciones_esperada }} %.</p>
+    </div>
+    {% if dashboard.resultado_equipo %}<div class="card-body border-bottom">
+        Resultado promedio del equipo: <strong>{{ dashboard.resultado_equipo.resultado_promedio|floatformat:2 }} pp</strong>
+        · Avance global promedio: <strong>{{ dashboard.resultado_equipo.avance_global_promedio|floatformat:2 }} %</strong>
+    </div>{% endif %}
+    <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Funcionario</th><th>Resultado (pp)</th><th>Avance global</th><th>Semáforo</th></tr></thead>
+        <tbody>{% for fila in dashboard.resultados_funcionarios %}<tr>
+            <td>{{ fila.funcionario.get_full_name|default:fila.funcionario.username }}</td>
+            <td>{{ fila.resultado_funcionario|floatformat:2 }}</td>
+            <td>{{ fila.avance_global|floatformat:2 }} %</td>
             <td><span class="semaforo semaforo-{{ fila.semaforo.estado }}">{{ fila.semaforo.texto }}</span></td>
         </tr>{% endfor %}</tbody>
     </table></div>
@@ -151,7 +175,7 @@
     {% if dashboard.filas %}
     <div class="inicio-resumen mb-3" aria-label="Resumen del semáforo de metas">
         <span class="semaforo semaforo-verde">Verde: {{ dashboard.conteos.verde }}</span>
-        <span class="semaforo semaforo-naranjo">Naranjo: {{ dashboard.conteos.naranjo }}</span>
+        <span class="semaforo semaforo-amarillo">Amarillo: {{ dashboard.conteos.amarillo }}</span>
         <span class="semaforo semaforo-rojo">Rojo: {{ dashboard.conteos.rojo }}</span>
         <span class="semaforo semaforo-sin_datos">Sin datos calculables: {{ dashboard.conteos.sin_datos }}</span>
     </div>
@@ -186,8 +210,8 @@
     <p class="small text-muted mt-3 inicio-nota">
         El avance esperado usa días calendario e incluye el día de corte y ambos extremos del período.
         No descuenta vacaciones, licencias, emergencias, tiempos compensatorios ni feriados.
-        Verde: real mayor o igual al esperado; naranjo: desde el 60% del esperado; rojo: inferior al 60%.
-        El cumplimiento real se normaliza sobre la cobertura calculable y puede superar el 100%.
+        Verde: ratio ≥ {{ dashboard.parametros_sgr.semaforo_verde_porcentaje|floatformat:0 }}%; amarillo: ratio ≥ {{ dashboard.parametros_sgr.semaforo_amarillo_porcentaje|floatformat:0 }}%; rojo: inferior al umbral amarillo.
+        El cumplimiento real se normaliza sobre la cobertura calculable y puede superar el 100%; las asignaciones aplican un tope de {{ dashboard.parametros_sgr.tope_cumplimiento }}% al resultado ponderado.
         Con cobertura parcial, el semáforo solo representa la parte calculable de la meta.
     </p>
 </section>

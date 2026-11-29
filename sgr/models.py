@@ -114,6 +114,64 @@ class HistorialCierrePeriodo(models.Model):
         verbose_name_plural = 'Historial de cierres de período'
 
 
+class ConfiguracionSGR(models.Model):
+    """Parámetros de negocio editables; los valores iniciales requieren validación docente."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    tope_cumplimiento = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('120'))
+    suma_ponderaciones_esperada = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('100'))
+    umbral_semaforo_verde = models.DecimalField(max_digits=5, decimal_places=4, default=Decimal('1'))
+    umbral_semaforo_amarillo = models.DecimalField(max_digits=5, decimal_places=4, default=Decimal('0.60'))
+    incluir_fecha_inicio = models.BooleanField(default=True)
+    incluir_fecha_fin = models.BooleanField(default=True)
+    descontar_fines_semana = models.BooleanField(default=False)
+    dias_no_laborales = models.JSONField(default=list, blank=True,
+        help_text='Lista de fechas YYYY-MM-DD que se excluirán del avance esperado.')
+    actualizado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='configuraciones_sgr_actualizadas')
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Configuración SGR'
+        verbose_name_plural = 'Configuración SGR'
+
+    def clean(self):
+        super().clean()
+        errores = {}
+        if self.id != 1:
+            errores['id'] = 'Solo existe una configuración global SGR.'
+        if not self.tope_cumplimiento or self.tope_cumplimiento <= 0:
+            errores['tope_cumplimiento'] = 'El tope debe ser mayor que cero.'
+        if not self.suma_ponderaciones_esperada or self.suma_ponderaciones_esperada <= 0:
+            errores['suma_ponderaciones_esperada'] = 'La suma esperada debe ser mayor que cero.'
+        if not (0 <= self.umbral_semaforo_amarillo <= self.umbral_semaforo_verde):
+            errores['umbral_semaforo_amarillo'] = 'El umbral amarillo debe estar entre cero y el umbral verde.'
+        if not isinstance(self.dias_no_laborales, list):
+            errores['dias_no_laborales'] = 'Use una lista de fechas con formato AAAA-MM-DD.'
+        else:
+            from datetime import date
+
+            for indice, fecha in enumerate(self.dias_no_laborales):
+                try:
+                    if not isinstance(fecha, str) or date.fromisoformat(fecha).isoformat() != fecha:
+                        raise ValueError
+                except ValueError:
+                    errores['dias_no_laborales'] = f'La fecha en la posición {indice + 1} debe usar AAAA-MM-DD.'
+                    break
+        if errores:
+            raise ValidationError(errores)
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        resultado = super().save(*args, **kwargs)
+        from sgr.parametros import limpiar_cache_parametros
+        limpiar_cache_parametros()
+        return resultado
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('La configuración SGR no se puede eliminar.')
+
+
 class Meta(models.Model):
     periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name='metas',
                                verbose_name='Período')
@@ -181,6 +239,10 @@ class AsignacionMeta(models.Model):
     meta = models.ForeignKey(Meta, on_delete=models.PROTECT, related_name='asignaciones')
     funcionario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
                                     related_name='metas_asignadas')
+    indicadores = models.ManyToManyField(
+        'Indicador', blank=True, related_name='asignaciones',
+        verbose_name='Indicadores seleccionados',
+    )
     cantidad_objetivo = models.DecimalField(max_digits=12, decimal_places=2,
         validators=[MinValueValidator(Decimal('0.01'))])
     ponderacion = models.DecimalField(max_digits=5, decimal_places=2,
@@ -210,11 +272,14 @@ class AsignacionMeta(models.Model):
         elif not self.funcionario.perfil.activo or not self.funcionario.perfil.delegaciones.filter(pk=self.meta.delegacion_id).exists():
             errores['funcionario'] = 'El funcionario debe estar activo y autorizado en la delegación de la meta.'
         if self.activa and self.ponderacion is not None:
+            from sgr.parametros import obtener_parametros_sgr
+
             otras = type(self).objects.filter(funcionario_id=self.funcionario_id,
                 meta__periodo_id=self.meta.periodo_id, activa=True).exclude(pk=self.pk)
             total = otras.aggregate(total=models.Sum('ponderacion'))['total'] or Decimal('0')
-            if total + self.ponderacion > Decimal('100'):
-                errores['ponderacion'] = 'La suma de ponderaciones activas del funcionario supera 100% en este período.'
+            esperado = obtener_parametros_sgr()['suma_ponderaciones_esperada']
+            if total + self.ponderacion > esperado:
+                errores['ponderacion'] = f'La suma de ponderaciones activas no puede superar {esperado}% en este período.'
         if errores:
             raise ValidationError(errores)
 

@@ -16,7 +16,7 @@ from sgr.forms import (
     AsignacionMetaForm, CierrePeriodoForm, MetaFiltroForm, MetaForm,
     PeriodoFiltroForm, PeriodoForm,
 )
-from sgr.asignaciones import aportes_asignacion, calcular_resultado_asignacion
+from sgr.asignaciones import activar_planificacion, aportes_asignacion, calcular_resultado_asignacion
 from sgr.models import AsignacionMeta, HistorialCierrePeriodo, Meta, Periodo
 from sgr.ponderaciones import calcular_resultado_meta
 from sgr.preparacion_cierre import crear_snapshot_cierre, diagnosticar_periodo
@@ -331,7 +331,7 @@ class MetaDetailView(MetaConsultaMixin, DetailView):
         )
         context['puede_estado_indicador'] = obtener_rol(self.request.user) in ROLES_ESTADO_META
         context['resultados_asignaciones'] = [calcular_resultado_asignacion(asignacion)
-            for asignacion in self.object.asignaciones.select_related('funcionario', 'meta__periodo')]
+            for asignacion in self.object.asignaciones.select_related('funcionario', 'meta__periodo').prefetch_related('indicadores')]
         return context
 
 
@@ -355,22 +355,55 @@ class AsignacionMetaView(RolRequiredMixin, View):
         anterior = None
         if self.asignacion:
             anterior = (f'objetivo: {self.asignacion.cantidad_objetivo}; '
-                        f'ponderación: {self.asignacion.ponderacion}%; activa: {self.asignacion.activa}')
+                        f'ponderación: {self.asignacion.ponderacion}%; activa: {self.asignacion.activa}; '
+                        f'indicadores: {", ".join(self.asignacion.indicadores.values_list("nombre", flat=True)) or "todos (asignación histórica)"}')
         form = AsignacionMetaForm(request.POST, meta=self.meta, instance=self.asignacion)
         if form.is_valid():
             try:
                 with transaction.atomic():
                     asignacion = form.save()
+                    indicadores = list(asignacion.indicadores.values_list('nombre', flat=True))
                     registrar_auditoria(request, 'guardar_asignacion_meta', asignacion,
                         f'Meta: {self.meta}; funcionario: {asignacion.funcionario}; '
                         f'objetivo: {asignacion.cantidad_objetivo}; ponderación: {asignacion.ponderacion}%; '
-                        f'activa: {asignacion.activa}. Valor anterior: {anterior or "nueva asignación"}.')
+                        f'activa: {asignacion.activa}; indicadores seleccionados: {", ".join(indicadores) or "todos (compatibilidad histórica)"}. '
+                        f'Valor anterior: {anterior or "nueva asignación"}.')
             except ValidationError as error:
                 form.add_error(None, ' '.join(error.messages))
             else:
                 messages.success(request, 'Asignación guardada correctamente.')
                 return redirect(self.meta)
         return render(request, 'sgr/metas/asignacion.html', {'form': form, 'meta': self.meta}, status=400)
+
+
+class ActivarPlanificacionView(RolRequiredMixin, View):
+    roles_permitidos = ROLES_METAS
+    http_method_names = ['post']
+
+    def post(self, request, periodo_pk, funcionario_pk):
+        periodo = get_object_or_404(Periodo, pk=periodo_pk, activo=True, cerrado=False)
+        asignaciones = AsignacionMeta.objects.filter(
+            funcionario_id=funcionario_pk, meta__periodo=periodo,
+        )
+        ids = set(asignaciones.values_list('meta_id', flat=True))
+        ids_visibles = set(metas_visibles(request).filter(pk__in=ids).values_list('pk', flat=True))
+        if not ids or ids != ids_visibles:
+            raise PermissionDenied('No puede activar asignaciones fuera de su alcance territorial.')
+        from django.contrib.auth import get_user_model
+        funcionario = get_object_or_404(get_user_model(), pk=funcionario_pk)
+        try:
+            pendientes, esperado = activar_planificacion(funcionario, periodo)
+        except ValidationError as error:
+            messages.error(request, ' '.join(error.messages))
+            return redirect(Meta.objects.get(pk=min(ids)))
+        for asignacion in pendientes:
+            registrar_auditoria(
+                request, 'activar_asignacion_meta', asignacion,
+                f'Planificación activada para {funcionario} en {periodo}. '
+                f'Ponderación: {asignacion.ponderacion}%; suma esperada: {esperado}%.',
+            )
+        messages.success(request, f'Planificación activada con ponderación total de {esperado}%.')
+        return redirect(Meta.objects.get(pk=min(ids)))
 
 
 class MiAsignacionDetalleView(LoginRequiredMixin, View):

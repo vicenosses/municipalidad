@@ -23,6 +23,8 @@ urlpatterns = [
     path('metas/<int:pk>/', views.MetaDetailView.as_view(), name='meta_detalle'),
     path('metas/<int:meta_pk>/asignar/', views.AsignacionMetaView.as_view(), name='asignacion_crear'),
     path('metas/<int:meta_pk>/asignaciones/<int:asignacion_pk>/editar/', views.AsignacionMetaView.as_view(), name='asignacion_editar'),
+    path('periodos/<int:periodo_pk>/funcionarios/<int:funcionario_pk>/activar-planificacion/',
+         views.ActivarPlanificacionView.as_view(), name='activar_planificacion'),
     path('metas/<int:pk>/editar/', views.MetaUpdateView.as_view(), name='meta_editar'),
     path('metas/<int:pk>/cambiar-estado/', views.MetaEstadoView.as_view(), name='meta_estado'),
     path('periodos/<int:periodo_pk>/metas/nueva/', views.MetaCreateView.as_view(),

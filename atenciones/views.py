@@ -34,6 +34,7 @@ from usuarios.sesion import (
     en_contexto_delegacion,
     usuario_tiene_alcance_delegacion,
 )
+from usuarios.models import Vecino
 
 def puede_cambiar_disponibilidad(request, atencion):
     if actividad_aprobada(atencion):
@@ -400,6 +401,31 @@ class AtencionCreateView(RolRequiredMixin, CreateView):
         form.instance.estado = AtencionCiudadana.Estado.REGISTRADA
         try:
             with transaction.atomic():
+                if form.cleaned_data.get('tipo_origen') == AtencionCiudadana.TipoOrigen.EXTERNA:
+                    if form.cleaned_data.get('crear_vecino'):
+                        vecino = Vecino.objects.create(
+                            rut=form.cleaned_data['rut_vecino'],
+                            nombres=form.cleaned_data['nombres_vecino'],
+                            apellidos=form.cleaned_data['apellidos_vecino'],
+                            telefono=form.cleaned_data.get('telefono_vecino', ''),
+                            correo=form.cleaned_data.get('correo_vecino', ''),
+                            direccion=form.cleaned_data.get('direccion_vecino', ''),
+                            territorio=form.cleaned_data['territorio'],
+                        )
+                        registrar_auditoria(
+                            self.request, 'crear', vecino,
+                            'Alta de vecino vinculada al registro de una actividad externa.',
+                        )
+                    else:
+                        vecino = form.cleaned_data['vecino_solicitante']
+                    form.instance.vecino_solicitante = vecino
+                    form.instance.solicitante = str(vecino)
+                else:
+                    form.instance.tipo_origen = AtencionCiudadana.TipoOrigen.INTERNA
+                    form.instance.vecino_solicitante = None
+                    form.instance.solicitante = (
+                        self.request.user.get_full_name() or self.request.user.get_username()
+                    )
                 response = super().form_valid(form)
                 registrar_creacion_actividad(form.instance, self.request.user)
                 if form.cleaned_data.get('va_al_tubo'):

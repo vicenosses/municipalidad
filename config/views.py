@@ -1,4 +1,5 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.utils import timezone
 from django.views.generic import TemplateView
 
 from agenda.models import Compromiso
@@ -33,12 +34,13 @@ class HomeView(LoginRequiredMixin, TemplateView):
             dashboard.update(
                 periodo=None, mensaje='Revise los filtros seleccionados para consultar el dashboard.',
                 esperado=None, filas=[], total_metas=0, metas_calculables=0,
-                metas_incompletas=0, conteos=dict(verde=0, naranjo=0, rojo=0, sin_datos=0),
+                metas_incompletas=0, conteos=dict(verde=0, amarillo=0, rojo=0, sin_datos=0),
                 asignaciones=[], actividades=[], compromisos=[], evidencias=[],
-                cartas=[], gestiones_sociales=[], hitos=[],
+                cartas=[], gestiones_sociales=[], hitos=[], resultados_funcionarios=[], resultado_equipo=None,
             )
         context['dashboard_form'] = form
         context['dashboard'] = dashboard
+        context['dashboard_actualizado_en'] = timezone.localtime(timezone.now())
         delegacion = filtros.get('delegacion') if form.is_valid() else None
         delegacion = delegacion or get_delegacion_activa(self.request)
         usuarios = Perfil.objects.filter(activo=True)

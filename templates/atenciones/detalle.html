@@ -37,6 +37,8 @@
             <div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Fecha de actividad</dt><dd>{{ atencion.fecha|date:"d/m/Y" }}</dd></div></div>
             <div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Fecha de registro</dt><dd>{{ atencion.fecha_registro|date:"d/m/Y H:i" }}</dd></div></div>
             <div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Solicitante</dt><dd>{{ atencion.solicitante }}</dd></div></div>
+            <div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Origen del registro</dt><dd>{{ atencion.get_tipo_origen_display }}</dd></div></div>
+            {% if atencion.vecino_solicitante_id %}<div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Vecino solicitante</dt><dd>{{ atencion.vecino_solicitante.rut }} · {{ atencion.vecino_solicitante.nombres }} {{ atencion.vecino_solicitante.apellidos }}</dd></div></div>{% endif %}
             <div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Origen</dt><dd>{{ atencion.origen|default:"No registrado" }}</dd></div></div>
             <div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Avance</dt><dd>{{ atencion.avance }}%</dd></div></div>
             {% if atencion.fecha_completada %}<div class="col-sm-6 col-lg-3"><div class="actividad-detalle-dato"><dt>Fecha de término</dt><dd>{{ atencion.fecha_completada|date:"d/m/Y" }}</dd></div></div>{% endif %}

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -17,7 +17,7 @@ from sgr.test_ponderaciones import DatosPonderacionesMixin
 from usuarios.models import Perfil
 
 
-class SemaforoTests(SimpleTestCase):
+class SemaforoTests(TestCase):
     def test_verde_en_igualdad_y_por_encima(self):
         for real in ('50', '80', '231', '834'):
             with self.subTest(real=real):
@@ -26,7 +26,7 @@ class SemaforoTests(SimpleTestCase):
     def test_naranjo_incluye_exactamente_sesenta_por_ciento(self):
         for real in ('30', '30.01', '49.99'):
             with self.subTest(real=real):
-                self.assertEqual(calcular_semaforo(Decimal(real), Decimal('50')).estado, 'naranjo')
+                self.assertEqual(calcular_semaforo(Decimal(real), Decimal('50')).estado, 'amarillo')
 
     def test_rojo_incluye_cero_real(self):
         for real in ('0', '29.99'):
@@ -36,8 +36,9 @@ class SemaforoTests(SimpleTestCase):
     def test_ausencia_de_datos_no_es_rojo(self):
         self.assertEqual(calcular_semaforo(None, Decimal('50')).estado, 'sin_datos')
 
-    def test_esperado_cero_o_invalido_no_tiene_color(self):
-        for esperado in (None, Decimal('0'), Decimal('-1'), Decimal('NaN'), Decimal('Infinity')):
+    def test_esperado_cero_es_verde_y_esperados_invalidos_no_tienen_color(self):
+        self.assertEqual(calcular_semaforo(Decimal('100'), Decimal('0')).estado, 'verde')
+        for esperado in (None, Decimal('-1'), Decimal('NaN'), Decimal('Infinity')):
             with self.subTest(esperado=esperado):
                 self.assertEqual(calcular_semaforo(Decimal('100'), esperado).estado, 'sin_datos')
 
@@ -47,7 +48,7 @@ class SemaforoTests(SimpleTestCase):
                 self.assertEqual(calcular_semaforo(Decimal(real), Decimal('50')).estado, 'sin_datos')
 
 
-class CalendarioDashboardTests(SimpleTestCase):
+class CalendarioDashboardTests(TestCase):
     def setUp(self):
         self.periodo = SimpleNamespace(fecha_inicio=date(2026, 10, 1), fecha_fin=date(2026, 10, 10))
 
@@ -57,7 +58,7 @@ class CalendarioDashboardTests(SimpleTestCase):
     def test_periodo_futuro_esperado_cero_y_sin_color(self):
         esperado = calcular_avance_esperado(self.periodo, date(2026, 9, 30))
         self.assertEqual(esperado, Decimal('0'))
-        self.assertEqual(calcular_semaforo(Decimal('0'), esperado).estado, 'sin_datos')
+        self.assertEqual(calcular_semaforo(Decimal('0'), esperado).estado, 'verde')
 
     def test_inicio_y_fin_incluidos(self):
         self.assertEqual(calcular_avance_esperado(self.periodo, date(2026, 10, 1)), Decimal('10'))
@@ -109,6 +110,11 @@ class DashboardSGRTests(DatosPonderacionesMixin, TestCase):
                       '26/10/2026', 'Global: todas las delegaciones', 'No descuenta vacaciones'):
             self.assertContains(respuesta, texto)
 
+    def test_muestra_hora_de_actualizacion(self):
+        respuesta = self.respuesta()
+        self.assertContains(respuesta, 'Actualizado:')
+        self.assertIsNotNone(respuesta.context['dashboard_actualizado_en'])
+
     def test_administrador_perfil_respeta_contexto_territorial_seleccionado(self):
         sesion = self.client.session
         sesion['delegacion_activa_id'] = self.a.pk
@@ -147,12 +153,17 @@ class DashboardSGRTests(DatosPonderacionesMixin, TestCase):
                 self.entrar(rol)
                 respuesta = self.respuesta()
                 self.assertEqual(respuesta.status_code, 200)
-                self.assertEqual(respuesta.context['dashboard']['total_metas'], 1)
-                self.assertContains(respuesta, self.meta_a.nombre)
+                if rol in ('funcionario', 'verificador'):
+                    self.assertEqual(respuesta.context['dashboard']['total_metas'], 0)
+                    self.assertEqual(respuesta.context['dashboard']['filas'], [])
+                else:
+                    self.assertEqual(respuesta.context['dashboard']['total_metas'], 1)
+                    self.assertContains(respuesta, self.meta_a.nombre)
                 self.assertNotContains(respuesta, self.meta_b.nombre)
                 self.assertNotContains(respuesta, 'Información exclusiva B')
-                self.assertEqual(respuesta.context['dashboard']['filas'][0].resultado.cumplimiento_normalizado,
-                                 Decimal('231'))
+                if rol in ('delegado', 'coordinador'):
+                    self.assertEqual(respuesta.context['dashboard']['filas'][0].resultado.cumplimiento_normalizado,
+                                     Decimal('231'))
 
     def test_enlaces_detalle_segun_permisos_existentes(self):
         for rol in ('administrador', 'delegado', 'coordinador', 'funcionario', 'verificador'):
@@ -311,7 +322,7 @@ class DashboardSGRTests(DatosPonderacionesMixin, TestCase):
         meta_roja = self.crear_meta(nombre='Roja')
         self.nuevo('100', meta=meta_roja, unidad_medida='cantidad', unidad_personalizada='')
         dashboard = self.dashboard()
-        self.assertEqual(dashboard['conteos'], dict(verde=1, naranjo=1, rojo=1, sin_datos=1))
+        self.assertEqual(dashboard['conteos'], dict(verde=1, amarillo=1, rojo=1, sin_datos=1))
         self.assertEqual(dashboard['total_metas'], 4)
         self.assertEqual(dashboard['metas_calculables'], 3)
         self.assertEqual(dashboard['metas_incompletas'], 1)

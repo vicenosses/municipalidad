@@ -21,9 +21,107 @@ from auditoria.models import RegistroAuditoria
 from catalogos.models import SubAtencion, TipoAtencion
 from evidencias.forms import EvidenciaAtencionForm
 from evidencias.models import Evidencia
-from usuarios.models import Delegacion, Perfil, Rol
+from usuarios.models import Delegacion, Perfil, Rol, Territorio, Vecino
 
 User = get_user_model()
+
+
+class OrigenAtencionTests(TestCase):
+    def setUp(self):
+        self.delegacion = Delegacion.objects.create(codigo='ORG-1', nombre='Delegación origen')
+        self.territorio = Territorio.objects.create(
+            nombre='Sector origen', delegacion=self.delegacion,
+        )
+        self.tipo = TipoAtencion.objects.create(codigo='ORG-T', nombre='Tipo origen')
+        self.subtipo = SubAtencion.objects.create(
+            codigo='ORG-S', nombre='Subtipo origen', tipo=self.tipo,
+        )
+        self.usuario = User.objects.create_user(username='origen-user', password='clave-segura')
+        perfil = Perfil.objects.get(usuario=self.usuario)
+        perfil.rol = Rol.objects.get(codigo='funcionario')
+        perfil.delegacion = self.delegacion
+        perfil.save()
+        perfil.delegaciones.set([self.delegacion])
+        self.client.force_login(self.usuario)
+        sesion = self.client.session
+        sesion['delegacion_activa_id'] = self.delegacion.pk
+        sesion.save()
+
+    def datos(self, **extra):
+        return {
+            'titulo': 'Actividad de origen', 'fecha': '2026-11-10',
+            'solicitante': 'valor enviado por navegador', 'tipo': self.tipo.pk,
+            'subatencion': self.subtipo.pk, 'territorio': self.territorio.pk,
+            'descripcion': 'Actividad para probar el origen.', **extra,
+        }
+
+    def test_formulario_presenta_opciones_de_origen(self):
+        respuesta = self.client.get(reverse('atenciones:crear'))
+        self.assertContains(respuesta, 'Interna (actividad creada por el funcionario)')
+        self.assertContains(respuesta, 'Externa (solicitada por un vecino)')
+        self.assertContains(respuesta, 'Buscar por RUT o nombre')
+        self.assertNotContains(respuesta, 'id="id_tipo_origen" class="form-check-input"')
+        self.assertContains(respuesta, '<fieldset class="actividad-opciones-radio">', html=False)
+
+    def test_actividad_interna_se_asocia_al_funcionario_y_no_a_vecino(self):
+        respuesta = self.client.post(reverse('atenciones:crear'), self.datos())
+        self.assertEqual(respuesta.status_code, 302)
+        actividad = AtencionCiudadana.objects.get(titulo='Actividad de origen')
+        self.assertEqual(actividad.tipo_origen, AtencionCiudadana.TipoOrigen.INTERNA)
+        self.assertIsNone(actividad.vecino_solicitante_id)
+        self.assertEqual(actividad.solicitante, self.usuario.get_username())
+
+    def test_actividad_externa_se_vincula_a_vecino_existente_y_muestra_rut(self):
+        vecino = Vecino.objects.create(
+            rut='12.345.678-5', nombres='María Elena', apellidos='Rojas',
+            territorio=self.territorio,
+        )
+        respuesta_form = self.client.get(reverse('atenciones:crear'))
+        self.assertContains(respuesta_form, '12.345.678-5 · María Elena Rojas')
+        respuesta = self.client.post(reverse('atenciones:crear'), self.datos(
+            tipo_origen='externa', vecino_solicitante=vecino.pk,
+        ))
+        self.assertEqual(respuesta.status_code, 302)
+        actividad = AtencionCiudadana.objects.get(titulo='Actividad de origen')
+        self.assertEqual(actividad.tipo_origen, AtencionCiudadana.TipoOrigen.EXTERNA)
+        self.assertEqual(actividad.vecino_solicitante, vecino)
+        self.assertEqual(actividad.solicitante, 'María Elena Rojas')
+
+    def test_actividad_externa_crea_vecino_en_la_delegacion_y_territorio(self):
+        respuesta = self.client.post(reverse('atenciones:crear'), self.datos(
+            tipo_origen='externa', crear_vecino='on', rut_vecino='12.345.678-5',
+            nombres_vecino='Ana', apellidos_vecino='Prueba',
+        ))
+        self.assertEqual(respuesta.status_code, 302, respuesta.context['form'].errors if respuesta.context else '')
+        vecino = Vecino.objects.get(rut='12.345.678-5')
+        actividad = AtencionCiudadana.objects.get(titulo='Actividad de origen')
+        self.assertEqual(vecino.territorio, self.territorio)
+        self.assertEqual(actividad.vecino_solicitante, vecino)
+        self.assertEqual(actividad.solicitante, 'Ana Prueba')
+
+    def test_no_permite_recrear_rut_existente_ni_seleccionar_vecino_de_otra_delegacion(self):
+        vecino = Vecino.objects.create(
+            rut='12.345.678-5', nombres='Vecina', apellidos='Local',
+            territorio=self.territorio,
+        )
+        datos = self.datos(tipo_origen='externa', crear_vecino='on',
+                           rut_vecino=vecino.rut, nombres_vecino='Otra',
+                           apellidos_vecino='Persona')
+        respuesta = self.client.post(reverse('atenciones:crear'), datos)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, 'Este RUT ya está registrado. Selecciona al vecino existente.')
+        self.assertEqual(AtencionCiudadana.objects.count(), 0)
+
+        otra_delegacion = Delegacion.objects.create(codigo='ORG-2', nombre='Delegación externa')
+        otro_territorio = Territorio.objects.create(nombre='Sector ajeno', delegacion=otra_delegacion)
+        vecino_ajeno = Vecino.objects.create(
+            rut='11.111.111-1', nombres='Vecino', apellidos='Ajeno', territorio=otro_territorio,
+        )
+        respuesta = self.client.post(reverse('atenciones:crear'), self.datos(
+            tipo_origen='externa', vecino_solicitante=vecino_ajeno.pk,
+        ))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(AtencionCiudadana.objects.count(), 0)
 
 
 class DelegacionActivaAtencionTests(TestCase):

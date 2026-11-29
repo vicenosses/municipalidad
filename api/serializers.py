@@ -438,10 +438,14 @@ class MetaSerializer(serializers.ModelSerializer):
 
 class AsignacionMetaSerializer(serializers.ModelSerializer):
     funcionario = UsuarioResumenSerializer(read_only=True)
+    indicadores = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
 
     class Meta:
         model = AsignacionMeta
-        fields = ('id', 'meta', 'funcionario', 'cantidad_objetivo', 'ponderacion', 'observacion', 'activa')
+        fields = (
+            'id', 'meta', 'funcionario', 'indicadores', 'cantidad_objetivo',
+            'ponderacion', 'observacion', 'activa',
+        )
 
 
 class IndicadorSerializer(serializers.ModelSerializer):

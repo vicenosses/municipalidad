@@ -5,7 +5,7 @@ from agenda.validaciones import validar_y_formatear_rut
 from atenciones.models import AtencionCiudadana
 from catalogos.models import SubAtencion, TipoAtencion
 from usuarios.sesion import get_delegacion_activa
-from usuarios.models import Territorio
+from usuarios.models import Territorio, Vecino
 from sgr.models import AporteIndicador, Indicador, Meta
 from sgr.aportes import indicadores_para_actividad
 from sgr.plazos import dentro_plazo
@@ -20,7 +20,33 @@ class IndicadorMetaSelect(forms.Select):
         return option
 
 
+class VecinoChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, vecino):
+        return f'{vecino.rut} · {vecino.nombres} {vecino.apellidos}'
+
+
 class AtencionCiudadanaForm(forms.ModelForm):
+    vecino_solicitante = VecinoChoiceField(
+        label='Vecino solicitante', queryset=Vecino.objects.none(), required=False,
+        empty_label='Buscar por RUT o nombre',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    crear_vecino = forms.BooleanField(
+        label='El vecino no está registrado; crear sus datos ahora', required=False,
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    rut_vecino = forms.CharField(label='RUT del vecino', max_length=20, required=False,
+                                 widget=forms.TextInput(attrs={'class': 'form-control'}))
+    nombres_vecino = forms.CharField(label='Nombres del vecino', max_length=150, required=False,
+                                     widget=forms.TextInput(attrs={'class': 'form-control'}))
+    apellidos_vecino = forms.CharField(label='Apellidos del vecino', max_length=150, required=False,
+                                       widget=forms.TextInput(attrs={'class': 'form-control'}))
+    telefono_vecino = forms.CharField(label='Teléfono (opcional)', max_length=30, required=False,
+                                      widget=forms.TextInput(attrs={'class': 'form-control'}))
+    correo_vecino = forms.EmailField(label='Correo (opcional)', required=False,
+                                     widget=forms.EmailInput(attrs={'class': 'form-control'}))
+    direccion_vecino = forms.CharField(label='Dirección (opcional)', max_length=200, required=False,
+                                       widget=forms.TextInput(attrs={'class': 'form-control'}))
     plazo_tubo = forms.DateTimeField(label='Fecha y hora límite del tubo', required=False,
         widget=forms.DateTimeInput(attrs={'class': 'form-control', 'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
         input_formats=['%Y-%m-%dT%H:%M'])
@@ -43,6 +69,8 @@ class AtencionCiudadanaForm(forms.ModelForm):
         fields = [
             'titulo',
             'fecha',
+            'tipo_origen',
+            'vecino_solicitante',
             'solicitante',
             'origen',
             'territorio',
@@ -55,6 +83,7 @@ class AtencionCiudadanaForm(forms.ModelForm):
             'descripcion',
         ]
         widgets = {
+            'tipo_origen': forms.RadioSelect(),
             'titulo': forms.TextInput(attrs={'class': 'form-control'}),
             'fecha': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
             'solicitante': forms.TextInput(attrs={'class': 'form-control'}),
@@ -77,6 +106,14 @@ class AtencionCiudadanaForm(forms.ModelForm):
         if not self.is_bound and not self.instance.pk:
             self.fields['avance'].initial = 0
         self.delegacion_activa = get_delegacion_activa(request) if request else None
+        self.fields['vecino_solicitante'].queryset = (
+            Vecino.objects.filter(activo=True, territorio__delegacion=self.delegacion_activa)
+            .select_related('territorio', 'territorio__delegacion')
+            if self.delegacion_activa else Vecino.objects.none()
+        )
+        self.fields['solicitante'].required = False
+        self.fields['tipo_origen'].required = False
+        self.fields['tipo_origen'].initial = AtencionCiudadana.TipoOrigen.INTERNA
         self.fields['territorio'].queryset = Territorio.objects.filter(
             delegacion=self.delegacion_activa, activo=True) if self.delegacion_activa else Territorio.objects.none()
         self.fields['territorio'].empty_label = 'Sin territorio registrado'
@@ -126,8 +163,35 @@ class AtencionCiudadanaForm(forms.ModelForm):
     def clean_rut_tubo(self):
         return validar_y_formatear_rut(self.cleaned_data['rut_tubo'])
 
+    def clean_rut_vecino(self):
+        rut = self.cleaned_data.get('rut_vecino', '').strip()
+        return validar_y_formatear_rut(rut) if rut else ''
+
     def clean(self):
         cleaned = super().clean()
+        if not cleaned.get('tipo_origen'):
+            cleaned['tipo_origen'] = AtencionCiudadana.TipoOrigen.INTERNA
+        if cleaned.get('tipo_origen') == AtencionCiudadana.TipoOrigen.EXTERNA:
+            vecino = cleaned.get('vecino_solicitante')
+            crear_vecino = cleaned.get('crear_vecino')
+            if vecino and crear_vecino:
+                self.add_error('crear_vecino', 'Selecciona un vecino existente o crea uno nuevo, no ambas opciones.')
+            elif not vecino and not crear_vecino:
+                self.add_error('vecino_solicitante', 'Selecciona un vecino o marca que necesitas registrarlo.')
+            if crear_vecino:
+                for campo in ('rut_vecino', 'nombres_vecino', 'apellidos_vecino'):
+                    if not self.data.get(self.add_prefix(campo), '').strip():
+                        self.add_error(campo, 'Este dato es obligatorio para registrar al vecino.')
+                rut = cleaned.get('rut_vecino')
+                if rut:
+                    existente = Vecino.objects.filter(rut=rut).select_related('territorio').first()
+                    if existente:
+                        if self.delegacion_activa and existente.territorio.delegacion_id == self.delegacion_activa.pk:
+                            self.add_error('rut_vecino', 'Este RUT ya está registrado. Selecciona al vecino existente.')
+                        else:
+                            self.add_error('rut_vecino', 'Este RUT ya está registrado; solicita apoyo para habilitarlo en tu delegación.')
+                if not cleaned.get('territorio'):
+                    self.add_error('territorio', 'Selecciona el territorio para registrar al vecino.')
         if cleaned.get('va_al_tubo') and not cleaned.get('plazo_tubo'):
             self.add_error('plazo_tubo', 'Indique el plazo para ingresar al tubo.')
         plazo = cleaned.get('plazo_tubo')

@@ -154,7 +154,6 @@
                         <ul class="dropdown-menu" aria-labelledby="menuSGR">
                             {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:periodo_lista' %}">Períodos SGR</a></li>{% endif %}
                             {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:meta_lista' %}">Metas</a></li>{% endif %}
-                            {% if sesion_sgr_periodos %}<li><a class="dropdown-item" href="{% url 'sgr:indicador_lista' %}">Indicadores</a></li>{% endif %}
                             {% if sesion_informes_sgr %}<li><a class="dropdown-item" href="{% url 'sgr:informe' %}">Informes SGR</a></li>{% endif %}
                             {% if sesion_validar_aportes %}<li><a class="dropdown-item" href="{% url 'sgr:aportes_pendientes' %}">Validar aportes</a></li>{% endif %}
                         </ul>

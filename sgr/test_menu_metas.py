@@ -11,7 +11,7 @@ class MenuMetasTests(DatosMetasMixin, TestCase):
                 self.entrar(rol)
                 respuesta = self.client.get(reverse('sgr:meta_lista'))
                 self.assertContains(respuesta, f'class="dropdown-item" href="{reverse("sgr:meta_lista")}"', count=1)
-                self.assertContains(respuesta, f'class="dropdown-item" href="{reverse("sgr:indicador_lista")}"', count=1)
+                self.assertNotContains(respuesta, f'href="{reverse("sgr:indicador_lista")}"')
                 self.assertContains(respuesta, 'id="menuSGR"')
                 self.assertNotContains(respuesta, 'aria-label="Gestión de Resultados"')
 

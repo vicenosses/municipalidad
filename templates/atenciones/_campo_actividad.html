@@ -1,6 +1,8 @@
 <div class="mb-3">
     {% if field.field.widget.input_type == 'checkbox' %}
     <div class="form-check">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label></div>
+    {% elif field.field.widget.input_type == 'radio' %}
+    <fieldset class="actividad-opciones-radio"><legend class="form-label">{{ field.label }}</legend>{{ field }}</fieldset>
     {% else %}
     <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>
     {{ field }}

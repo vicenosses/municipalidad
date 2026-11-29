@@ -48,6 +48,11 @@ def construir_informe(
     territoriales de la URL. También se autoriza al invocar el servicio solo.
     """
     delegacion = autorizar_informe(request, delegacion)
+    rol = obtener_rol(request.user)
+    if rol not in ROLES_METAS:
+        if funcionario is not None and funcionario.pk != request.user.pk:
+            raise PermissionDenied('Solo puede consultar sus propios resultados.')
+        funcionario = request.user
     hoy = hoy if hoy is not None else timezone.localdate()
     contexto = {
         'periodo': periodo, 'fecha_corte': hoy, 'esperado': None, 'mensaje': '',
@@ -85,6 +90,9 @@ def construir_informe(
     metas = Meta.objects.filter(periodo=periodo, activo=True).select_related('periodo', 'delegacion')
     if delegacion is not None:
         metas = metas.filter(delegacion=delegacion)
+    if rol not in ROLES_METAS:
+        # Los resultados agregados de Meta incluyen a otros funcionarios.
+        metas = metas.none()
     if meta is not None:
         metas = metas.filter(pk=meta.pk)
     metas = list(metas)
@@ -101,7 +109,7 @@ def construir_informe(
 
     asignaciones = AsignacionMeta.objects.filter(
         meta__periodo=periodo, meta__activo=True, activa=True,
-    ).select_related('meta__periodo', 'meta__delegacion', 'funcionario')
+    ).select_related('meta__periodo', 'meta__delegacion', 'funcionario').prefetch_related('indicadores')
     if delegacion is not None:
         asignaciones = asignaciones.filter(meta__delegacion=delegacion)
     if funcionario is not None:

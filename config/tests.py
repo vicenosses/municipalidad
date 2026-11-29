@@ -147,7 +147,7 @@ class HomeDashboardTests(TestCase):
 
         respuesta = self.client.get(reverse('home'))
 
-        self.assertEqual(respuesta.context['total_actividades'], 2)
+        self.assertEqual(respuesta.context['total_actividades'], 1)
         self.assertEqual(respuesta.context['compromisos_proximos'], 1)
         self.assertEqual(respuesta.context['evidencias_pendientes'], 1)
         self.assertEqual(

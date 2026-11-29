@@ -67,6 +67,8 @@ class InformeFiltroForm(forms.Form):
             perfil__activo=True,
             perfil__delegaciones__in=delegaciones,
         ).distinct().order_by('last_name', 'first_name', 'username')
+        if rol not in ('administrador', 'delegado', 'coordinador'):
+            self.fields.pop('funcionario')
 
         periodo_id = self.data.get('periodo') if self.is_bound else None
         metas = Meta.objects.all()
@@ -84,15 +86,18 @@ class InformeFiltroForm(forms.Form):
         if delegaciones is not None:
             metas = metas.filter(delegacion__in=delegaciones)
         self.fields['meta'].queryset = metas.order_by('nombre', 'pk')
+        if rol not in ('administrador', 'delegado', 'coordinador'):
+            metas = metas.filter(asignaciones__funcionario=request.user, asignaciones__activa=True).distinct()
+            self.fields['meta'].queryset = metas.order_by('nombre', 'pk')
         if self.is_bound:
             meta_id = self.data.get('meta')
             funcionario_id = self.data.get('funcionario')
             if meta_id and str(meta_id).isdecimal() and not metas.filter(pk=meta_id).exists():
                 self.data.pop('meta', None)
-            funcionarios = self.fields['funcionario'].queryset
+            funcionarios = self.fields['funcionario'].queryset if 'funcionario' in self.fields else None
             if (
                 funcionario_id
                 and str(funcionario_id).isdecimal()
-                and not funcionarios.filter(pk=funcionario_id).exists()
+                and (funcionarios is None or not funcionarios.filter(pk=funcionario_id).exists())
             ):
                 self.data.pop('funcionario', None)
