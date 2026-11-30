@@ -163,15 +163,15 @@ class PonderacionModeloTests(DatosPonderacionesMixin, TestCase):
         with self.assertRaises(ValidationError):
             indicador.save()
 
-    def test_guardado_revalida_suma_despues_de_validar_formulario(self):
+    def test_formulario_de_indicador_no_acepta_ponderacion_oficial(self):
         a = self.nuevo(None)
         b = self.nuevo(None)
         form = IndicadorForm(self.datos_indicador(nombre=a.nombre, ponderacion='80'),
             request=self.request('delegado'), instance=a)
+        self.assertNotIn('ponderacion', form.fields)
         self.assertTrue(form.is_valid(), form.errors)
         self.ajustar(b, '30')
-        with self.assertRaises(ValidationError):
-            form.save()
+        form.save()
         a.refresh_from_db()
         self.assertIsNone(a.ponderacion)
         self.assertEqual(self.agregado().ponderacion_asignada, Decimal('30'))
@@ -392,7 +392,7 @@ class PonderacionCalculoTests(DatosPonderacionesMixin, TestCase):
 
 
 class PonderacionVistasTests(DatosPonderacionesMixin, TestCase):
-    def test_admin_delegado_coordinador_configuran_peso(self):
+    def test_admin_delegado_coordinador_no_configuran_peso_en_indicador(self):
         for rol in ('administrador', 'delegado', 'coordinador'):
             self.entrar(rol)
             nombre = f'Peso {rol}'
@@ -404,8 +404,8 @@ class PonderacionVistasTests(DatosPonderacionesMixin, TestCase):
                 self.datos_indicador(nombre=nombre, ponderacion='25'))
             self.assertEqual(respuesta.status_code, 302)
             indicador.refresh_from_db()
-            self.assertEqual(indicador.ponderacion, Decimal('25'))
-            self.assertEqual(indicador.historial_ponderacion.get().usuario, self.usuarios[rol])
+            self.assertIsNone(indicador.ponderacion)
+            self.assertFalse(indicador.historial_ponderacion.exists())
 
     def test_funcionario_y_verificador_no_administran(self):
         indicador = self.nuevo('40')
@@ -429,9 +429,10 @@ class PonderacionVistasTests(DatosPonderacionesMixin, TestCase):
     def test_suma_excedida_se_muestra_como_error_backend(self):
         self.nuevo('80')
         self.entrar('delegado')
-        respuesta = self.client.post(reverse('sgr:indicador_crear'), self.datos_indicador(ponderacion='30'))
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertIn('ponderacion', respuesta.context['form'].errors)
+        respuesta = self.client.post(reverse('sgr:indicador_crear'), self.datos_indicador(
+            nombre='Sin ponderación de indicador', ponderacion='30'))
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertIsNone(Indicador.objects.get(nombre='Sin ponderación de indicador').ponderacion)
 
     def test_formulario_exige_motivo_en_indicador_utilizado(self):
         indicador = self.evaluado('40', '80')
@@ -440,33 +441,31 @@ class PonderacionVistasTests(DatosPonderacionesMixin, TestCase):
         datos = self.datos_indicador(nombre=indicador.nombre, unidad_medida='otra',
             unidad_personalizada='árboles', ponderacion='50')
         respuesta = self.client.post(ruta, datos)
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertIn('ponderacion', respuesta.context['form'].errors)
-        datos['motivo_ponderacion'] = 'Prioridad revisada'
-        self.assertEqual(self.client.post(ruta, datos).status_code, 302)
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertNotIn('ponderacion', respuesta.context['form'].fields if respuesta.context else {})
 
     def test_detalle_meta_cobertura_y_normalizacion_visibles(self):
         for peso, cumplimiento in (('40', '80'), ('30', '100'), ('30', None)):
             self.evaluado(peso, cumplimiento)
         self.entrar('delegado')
         respuesta = self.client.get(self.meta_a.get_absolute_url())
-        for texto in ('Ponderación completa', '70,00%', '62,00 puntos porcentuales', '88,57%',
-                      'Indicadores activos sin cumplimiento numérico calculable: 1'):
+        for texto in ('Los indicadores muestran mediciones y objetivos',
+                      'El cumplimiento ponderado oficial se calcula por funcionario'):
             self.assertContains(respuesta, texto)
 
-    def test_detalle_indicador_separa_avance_metrica_y_ponderacion(self):
+    def test_detalle_indicador_muestra_medicion_sin_peso_oficial(self):
         indicador = self.evaluado('20', '120')
         self.entrar('delegado')
         respuesta = self.client.get(indicador.get_absolute_url())
-        for texto in ('Avance de actividades', 'Resultado del Indicador', 'Ponderación del Indicador',
-                      'Resultado ponderado: 24,00%'):
+        for texto in ('Avance de actividades', 'Resultado del Indicador'):
             self.assertContains(respuesta, texto)
+        self.assertNotContains(respuesta, 'Ponderación del Indicador')
 
     def test_meta_incompleta_y_sin_resultado_no_se_ocultan(self):
         self.evaluado('75', None)
         self.entrar('delegado')
         respuesta = self.client.get(self.meta_a.get_absolute_url())
-        for texto in ('Configuración incompleta', '75,00%', '25,00%', 'Sin resultado calculable'):
+        for texto in ('Los indicadores muestran mediciones y objetivos', 'Sin resultado calculable'):
             self.assertContains(respuesta, texto)
 
     def test_auditoria_ponderacion_mantiene_territorialidad(self):

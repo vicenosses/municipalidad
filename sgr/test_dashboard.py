@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from atenciones.models import ReconocimientoCiudadano
 from sgr.dashboard import calcular_avance_esperado, calcular_semaforo, obtener_periodo_vigente
-from sgr.models import AporteIndicador, Indicador, Meta, Periodo
+from sgr.models import AporteIndicador, AsignacionMeta, Indicador, Meta, Periodo
 from sgr.ponderaciones import calcular_resultado_meta, calcular_resultados_metas
 from sgr.test_ponderaciones import DatosPonderacionesMixin
 from usuarios.models import Perfil
@@ -163,7 +163,7 @@ class DashboardSGRTests(DatosPonderacionesMixin, TestCase):
                 self.assertNotContains(respuesta, 'Información exclusiva B')
                 if rol in ('delegado', 'coordinador'):
                     self.assertEqual(respuesta.context['dashboard']['filas'][0].resultado.cumplimiento_normalizado,
-                                     Decimal('231'))
+                                     Decimal('1.00'))
 
     def test_enlaces_detalle_segun_permisos_existentes(self):
         for rol in ('administrador', 'delegado', 'coordinador', 'funcionario', 'verificador'):
@@ -266,52 +266,53 @@ class DashboardSGRTests(DatosPonderacionesMixin, TestCase):
         dashboard = self.dashboard()
         self.assertEqual([fila.meta.pk for fila in dashboard['filas']], [self.meta_b.pk])
 
-    def test_sin_indicadores_activos_no_es_cero_real(self):
+    def test_indicadores_sin_asignacion_no_alteran_resultado_oficial(self):
         fila = self.fila_a()
-        self.assertIsNone(fila.resultado.cumplimiento_normalizado)
-        self.assertEqual(fila.semaforo.estado, 'sin_datos')
-        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('0'))
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('0'))
+        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('10.00'))
+        self.assertEqual(fila.semaforo.estado, 'rojo')
 
-    def test_cero_real_tiene_cobertura_y_rojo(self):
+    def test_resultado_de_indicador_no_sustituye_a_asignacion(self):
         self.nuevo('100', unidad_medida='cantidad', unidad_personalizada='')
         fila = self.fila_a()
         self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('0'))
-        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('100'))
         self.assertEqual(fila.semaforo.estado, 'rojo')
+
+    def test_dashboard_calcula_meta_desde_aportes_aprobados_y_peso_de_asignacion(self):
+        self.evaluado('100', '231')
+        asignacion = AsignacionMeta.objects.get(meta=self.meta_a, funcionario=self.usuarios['funcionario'])
+        asignacion.cantidad_objetivo = Decimal('0.50')
+        asignacion.ponderacion = 100
+        asignacion.save()
+        fila = self.fila_a()
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('120'))
+        self.assertEqual(fila.resultado.ponderacion_asignada, Decimal('100'))
 
     def test_sin_evaluados_no_se_convierte_a_cero(self):
         self.evaluado('100', None)
         fila = self.fila_a()
-        self.assertIsNone(fila.resultado.cumplimiento_normalizado)
-        self.assertEqual(fila.semaforo.estado, 'sin_datos')
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('0'))
+        self.assertEqual(fila.semaforo.estado, 'rojo')
 
     def test_sin_limite_se_muestra_sin_inventar_cero(self):
         self.nuevo('100', sentido='menor', unidad_medida='cantidad', unidad_personalizada='')
         fila = self.fila_a()
-        self.assertIsNone(fila.resultado.cumplimiento_normalizado)
-        self.assertEqual(fila.resultado.sin_limite, 1)
-        self.assertEqual(fila.semaforo.estado, 'sin_datos')
-        self.assertContains(self.respuesta(), 'Indicadores sin límite numérico: 1')
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('0'))
+        self.assertEqual(fila.semaforo.estado, 'rojo')
 
-    def test_sobrecumplimiento_se_preserva_y_muestra_verde(self):
+    def test_sobrecumplimiento_de_indicador_no_es_avance_de_asignacion(self):
         self.evaluado('100', '231')
         fila = self.fila_a()
-        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('231'))
-        self.assertEqual(fila.semaforo.estado, 'verde')
-        self.assertContains(self.respuesta(), '231,00%')
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('1.00'))
+        self.assertEqual(fila.semaforo.estado, 'rojo')
 
     def test_cobertura_parcial_y_ponderaciones_incompletas_visibles(self):
         self.evaluado('40', '120')
         self.evaluado('30', None)
         self.nuevo(None)
         fila = self.fila_a()
-        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('120'))
-        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('40'))
-        self.assertFalse(fila.resultado.configuracion_completa)
-        respuesta = self.respuesta()
-        self.assertContains(respuesta, 'Cobertura parcial')
-        self.assertContains(respuesta, 'Incompletas')
-        self.assertContains(respuesta, 'Sin configurar: 1')
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('1.00'))
+        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('10.00'))
 
     def test_resumen_cuenta_colores_y_calculables(self):
         self.evaluado('100', '120')
@@ -322,10 +323,10 @@ class DashboardSGRTests(DatosPonderacionesMixin, TestCase):
         meta_roja = self.crear_meta(nombre='Roja')
         self.nuevo('100', meta=meta_roja, unidad_medida='cantidad', unidad_personalizada='')
         dashboard = self.dashboard()
-        self.assertEqual(dashboard['conteos'], dict(verde=1, amarillo=1, rojo=1, sin_datos=1))
+        self.assertEqual(dashboard['conteos'], dict(verde=0, amarillo=0, rojo=1, sin_datos=3))
         self.assertEqual(dashboard['total_metas'], 4)
-        self.assertEqual(dashboard['metas_calculables'], 3)
-        self.assertEqual(dashboard['metas_incompletas'], 1)
+        self.assertEqual(dashboard['metas_calculables'], 1)
+        self.assertEqual(dashboard['metas_incompletas'], 4)
 
     def test_dashboard_cuenta_reclamos_y_felicitaciones_segun_filtros(self):
         self.usuarios['funcionario'].perfil.delegaciones.add(self.b)

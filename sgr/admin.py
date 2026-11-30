@@ -44,24 +44,23 @@ class MetaAdmin(admin.ModelAdmin):
 
 
 class IndicadorAdminForm(forms.ModelForm):
-    motivo_ponderacion = forms.CharField(label='Motivo del cambio de ponderación', required=False)
     motivo_objetivo = forms.CharField(label='Motivo del cambio de objetivo', required=False)
 
     class Meta:
         model = Indicador
         fields = '__all__'
+        exclude = ('ponderacion',)
 
     def clean(self):
         datos = super().clean()
         self.instance._motivo_objetivo = datos.get('motivo_objetivo', '')
-        self.instance._motivo_ponderacion = datos.get('motivo_ponderacion', '')
         return datos
 
 
 @admin.register(Indicador)
 class IndicadorAdmin(admin.ModelAdmin):
     form = IndicadorAdminForm
-    list_display = ('nombre', 'meta', 'unidad_medida', 'valor_objetivo', 'ponderacion', 'sentido', 'activo')
+    list_display = ('nombre', 'meta', 'unidad_medida', 'valor_objetivo', 'sentido', 'activo')
     list_filter = ('meta__periodo', 'meta__delegacion', 'unidad_medida', 'activo')
     list_select_related = ('meta__periodo',)
     search_fields = ('nombre', 'descripcion', 'meta__nombre')
@@ -74,8 +73,6 @@ class IndicadorAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         obj._actor_objetivo = request.user
         obj._request_objetivo = request
-        obj._actor_ponderacion = request.user
-        obj._request_ponderacion = request
         if not change:
             obj.creado_por = request.user
         super().save_model(request, obj, form, change)

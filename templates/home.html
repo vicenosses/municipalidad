@@ -13,6 +13,14 @@
     @media (max-width: 575px) { .inicio-portada { padding: 1.15rem; } }
     .inicio-etiqueta { color: #c92a2a; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
     .inicio-contexto { display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; color: #6c757d; font-size: .9rem; }
+    .inicio-funcionario { border: 1px solid #dee2e6; border-radius: .85rem; overflow: hidden; }
+    .inicio-funcionario-resumen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1.5rem; }
+    .inicio-funcionario-estado { flex: 1 1 18rem; }
+    .inicio-funcionario-semaforo { display: inline-flex; align-items: center; min-height: 3.5rem; margin-top: .5rem; padding: .65rem 1rem; border-radius: .65rem; font-size: 1.2rem; font-weight: 800; }
+    .inicio-funcionario-cifra { min-width: 9rem; }
+    .inicio-funcionario-cifra strong { display: block; font-size: 2rem; line-height: 1.15; }
+    .inicio-funcionario-actividad { min-width: 48rem; }
+    @media (max-width: 767px) { .inicio-funcionario-actividad { min-width: 40rem; } }
     .inicio-cifra { position: relative; height: 100%; overflow: hidden; border: 1px solid #e9ecef !important; border-radius: .75rem; box-shadow: 0 .2rem .8rem rgba(0,0,0,.05); }
     .inicio-cifra::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 3px; background: #c92a2a; }
     .inicio-cifra .card-body { padding: 1.5rem; }
@@ -35,9 +43,9 @@
 {% block content %}
 <div class="inicio-portada d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div class="inicio-encabezado">
-        <div class="inicio-etiqueta mb-1">Resumen general</div>
+        <div class="inicio-etiqueta mb-1">{% if sesion_rol_codigo == 'funcionario' %}Mi seguimiento{% else %}Resumen general{% endif %}</div>
         <h2 class="h3 fw-bold mb-2">{% include 'includes/icono_titulo.html' with icono='inicio' %}Dashboard SGR</h2>
-        <p class="text-muted mb-2">Consulta las actividades y el avance de las metas de tu contexto.</p>
+        <p class="text-muted mb-2">{% if sesion_rol_codigo == 'funcionario' %}Tus metas, actividades a cargo y aportes del período.{% else %}Consulta las actividades y el avance de las metas de tu contexto.{% endif %}</p>
         <div class="inicio-contexto">
             <span class="inicio-fecha">{% include "includes/icono_nav.html" with icono="agenda" %} Fecha de corte: <strong class="text-dark">{{ dashboard.fecha_corte|date:"d/m/Y" }}</strong></span>
             <span class="inicio-fecha">Actualizado: <strong class="text-dark">{{ dashboard_actualizado_en|date:"d/m/Y H:i" }}</strong></span>
@@ -60,6 +68,105 @@
         </div>
     </div>
 </form>
+{% if sesion_rol_codigo == 'funcionario' %}
+<section class="inicio-funcionario shadow-sm mb-4" aria-labelledby="titulo-seguimiento-personal">
+    <div class="inicio-funcionario-resumen">
+        <div class="inicio-funcionario-estado">
+            <div class="inicio-etiqueta mb-1">Tu semáforo SGR</div>
+            <h3 id="titulo-seguimiento-personal" class="h4 fw-bold mb-1">Avance individual del período</h3>
+            {% if dashboard.periodo %}
+            <p class="small text-muted mb-1">Período: {{ dashboard.periodo.nombre }} · {{ dashboard.periodo.fecha_inicio|date:"d/m/Y" }} al {{ dashboard.periodo.fecha_fin|date:"d/m/Y" }}</p>
+            {% endif %}
+            {% if resultado_funcionario %}
+            <span class="semaforo semaforo-{{ resultado_funcionario.semaforo.estado }} inicio-funcionario-semaforo" role="status">{{ resultado_funcionario.semaforo.texto }}</span>
+            {% else %}
+            {% if dashboard.mensaje %}
+            <span class="semaforo semaforo-sin_datos inicio-funcionario-semaforo" role="status">Sin datos para mostrar</span>
+            <p class="small text-muted mt-2 mb-0">{{ dashboard.mensaje }}</p>
+            {% else %}
+            <span class="semaforo semaforo-sin_datos inicio-funcionario-semaforo" role="status">Sin datos calculables</span>
+            <p class="small text-muted mt-2 mb-0">No tienes metas activas asignadas para este período.</p>
+            {% endif %}
+            {% endif %}
+        </div>
+        {% if resultado_funcionario %}
+        <div class="inicio-funcionario-cifra">
+            <span class="small text-muted">Avance global</span>
+            <strong>{{ resultado_funcionario.avance_global|floatformat:2 }}%</strong>
+            <span class="small text-muted">Resultado ponderado: {{ resultado_funcionario.resultado_funcionario|floatformat:2 }} pp</span>
+        </div>
+        {% endif %}
+        {% if dashboard.esperado != None %}
+        <div class="inicio-funcionario-cifra">
+            <span class="small text-muted">Avance esperado</span>
+            <strong>{{ dashboard.esperado|floatformat:2 }}%</strong>
+            <span class="small text-muted">Al {{ dashboard.fecha_corte|date:"d/m/Y" }}</span>
+        </div>
+        {% endif %}
+    </div>
+    <div class="row g-3 px-3 pb-3">
+        <div class="col-sm-4"><div class="card h-100"><div class="card-body">
+            <span class="small text-muted">Metas asignadas</span>
+            <p class="h3 mb-0">{{ metas_individuales|length }}</p>
+        </div></div></div>
+        <div class="col-sm-4"><div class="card h-100"><div class="card-body">
+            <span class="small text-muted">Actividades a tu cargo</span>
+            <p class="h3 mb-0">{{ actividades_funcionario|length }}</p>
+        </div></div></div>
+        <div class="col-sm-4"><div class="card h-100"><div class="card-body">
+            <span class="small text-muted">Aportes aprobados que ponderan</span>
+            <p class="h3 mb-0">{{ aportes_que_ponderan }}</p>
+        </div></div></div>
+    </div>
+</section>
+<p class="small text-muted mb-4">
+    El semáforo compara tu avance global con el avance esperado: verde desde
+    {{ dashboard.parametros_sgr.semaforo_verde_porcentaje|floatformat:0 }}%, amarillo desde
+    {{ dashboard.parametros_sgr.semaforo_amarillo_porcentaje|floatformat:0 }}% y rojo bajo ese umbral.
+    El avance esperado usa días calendario; cuando es 0%, el semáforo muestra verde.
+</p>
+{% if metas_individuales %}
+<section class="card shadow-sm inicio-metas-individuales mb-4">
+    <div class="card-header bg-white p-3"><h3 class="h5 fw-bold mb-1">Mis metas del período</h3><p class="small text-muted mb-0">Consulta tus objetivos, aportes y resultados asignados.</p></div>
+    <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Meta</th><th>Objetivo</th><th>Aportes aprobados</th><th>Cumplimiento</th><th>Ponderación obtenida</th><th>Estado</th></tr></thead>
+        <tbody>{% for fila in metas_individuales %}<tr>
+            <td><a href="{% url 'sgr:mi_asignacion' fila.resultado.asignacion.pk %}">{{ fila.resultado.asignacion.meta.nombre }}</a></td>
+            <td>{{ fila.resultado.asignacion.cantidad_objetivo }}</td><td>{{ fila.resultado.cantidad }}</td>
+            <td>{{ fila.resultado.cumplimiento|floatformat:2 }} %{% if fila.resultado.tope_aplicado %}<small class="d-block text-muted">Tope aplicado: {{ fila.resultado.cumplimiento_aplicable|floatformat:2 }} %</small>{% endif %}</td>
+            <td>{{ fila.resultado.resultado_ponderado|floatformat:2 }} de {{ fila.resultado.asignacion.ponderacion }} %</td>
+            <td><span class="semaforo semaforo-{{ fila.semaforo.estado }}">{{ fila.semaforo.texto }}</span></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+</section>
+{% endif %}
+<section class="card shadow-sm mb-4" aria-labelledby="titulo-actividades-funcionario">
+    <div class="card-header bg-white p-3">
+        <h3 id="titulo-actividades-funcionario" class="h5 fw-bold mb-1">Mis actividades y aportes</h3>
+        <p class="small text-muted mb-0">El total ponderable solo incluye aportes aprobados que corresponden a tus metas activas.</p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 inicio-funcionario-actividad">
+            <caption class="visually-hidden">Actividades a cargo del funcionario y el estado de sus aportes SGR.</caption>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Actividad</th><th scope="col">Estado</th><th scope="col">Indicador / aporte</th></tr></thead>
+            <tbody>{% for actividad in actividades_funcionario %}
+                <tr>
+                    <td class="text-nowrap">{{ actividad.fecha|date:"d/m/Y" }}</td>
+                    <th scope="row"><a href="{% url 'atenciones:detalle' actividad.pk %}">{{ actividad.titulo }}</a></th>
+                    <td>{{ actividad.get_estado_display }}</td>
+                    <td>{% if actividad.aporte_indicador %}
+                        {{ actividad.aporte_indicador.indicador.nombre }}
+                        <span class="badge text-bg-light border">{{ actividad.aporte_indicador.get_estado_display }}</span>
+                    {% else %}<span class="text-muted">Sin aporte SGR asociado</span>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-4">No tienes actividades a cargo en este período.</td></tr>
+            {% endfor %}</tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% if sesion_rol_codigo != 'funcionario' %}
 <div class="row g-3">
     <div class="col-sm-6 col-lg-3">
         <div class="card inicio-cifra">
@@ -116,7 +223,9 @@
         <a class="small" href="{% url 'atenciones:reconocimientos:lista' %}">Ver registros</a>
     </div></div></div>
 </div>
+{% endif %}
 {% if metas_individuales %}
+{% if sesion_rol_codigo != 'funcionario' %}
 <section class="card shadow-sm inicio-metas-individuales mt-4 mb-4">
     <div class="card-header bg-white p-3"><h3 class="h5 fw-bold mb-1">Mis metas del período</h3><p class="small text-muted mb-0">Consulta tus objetivos y resultados asignados.</p></div>
     <div class="table-responsive"><table class="table align-middle mb-0">
@@ -130,6 +239,7 @@
         </tr>{% endfor %}</tbody>
     </table></div>
 </section>
+{% endif %}
 {% endif %}
 {% if dashboard.resultados_funcionarios and sesion_rol_codigo != 'funcionario' %}
 <section class="card shadow-sm mt-4 mb-4">
@@ -152,6 +262,7 @@
     </table></div>
 </section>
 {% endif %}
+{% if sesion_rol_codigo != 'funcionario' %}
 <section class="inicio-seccion" aria-labelledby="titulo-metas">
     <div class="inicio-seccion-titulo mb-3"><div><div class="inicio-etiqueta mb-1">Resultados</div>
     <h3 id="titulo-metas" class="h4 fw-bold mb-1">Seguimiento de metas</h3><p class="text-muted small mb-0">Revisa el avance y el estado de las metas del período.</p></div></div>
@@ -184,19 +295,16 @@
             <caption>Semáforo de metas del período vigente y contexto territorial indicado.</caption>
             <thead><tr>
                 <th scope="col">Meta</th><th scope="col">Delegación</th>
-                <th scope="col">Cumplimiento real</th><th scope="col">Cobertura calculable</th>
-                <th scope="col">Ponderaciones</th><th scope="col">Avance esperado</th><th scope="col">Semáforo</th>
+                <th scope="col">Cumplimiento ponderado</th><th scope="col">Ponderación asignada</th>
+                <th scope="col">Planificación</th><th scope="col">Avance esperado</th><th scope="col">Semáforo</th>
             </tr></thead>
             <tbody>{% for fila in dashboard.filas %}
                 <tr>
                     <th scope="row">{% if dashboard.puede_ver_detalle %}<a href="{{ fila.meta.get_absolute_url }}">{{ fila.meta.nombre }}</a>{% else %}{{ fila.meta.nombre }}{% endif %}</th>
                     <td>{{ fila.meta.delegacion }}</td>
-                    <td>{% if fila.resultado.cumplimiento_normalizado != None %}{{ fila.resultado.cumplimiento_normalizado|floatformat:2 }}%{% else %}Sin datos calculables{% endif %}
-                        {% if fila.resultado.sin_limite %}<small class="d-block text-muted">Indicadores sin límite numérico: {{ fila.resultado.sin_limite }}</small>{% endif %}</td>
-                    <td>{{ fila.resultado.cobertura_calculable|floatformat:2 }}% de 100%
-                        {% if fila.resultado.cobertura_calculable < 100 %}<small class="d-block text-muted">Cobertura parcial</small>{% endif %}</td>
-                    <td>{% if fila.resultado.configuracion_completa %}Completas{% else %}Incompletas{% endif %}
-                        <small class="d-block text-muted">Asignadas: {{ fila.resultado.ponderacion_asignada|floatformat:2 }}% · Sin configurar: {{ fila.resultado.sin_ponderacion }}</small></td>
+                    <td>{% if fila.resultado.cumplimiento_normalizado != None %}{{ fila.resultado.cumplimiento_normalizado|floatformat:2 }}%{% else %}Sin asignaciones activas{% endif %}</td>
+                    <td>{{ fila.resultado.ponderacion_asignada|floatformat:2 }}%</td>
+                    <td>{% if fila.resultado.configuracion_completa %}Completa por funcionario{% else %}Incompleta o sin plan activo{% endif %}</td>
                     <td>{{ dashboard.esperado|floatformat:2 }}%</td>
                     <td><span class="semaforo semaforo-{{ fila.semaforo.estado }}">{{ fila.semaforo.texto }}</span></td>
                 </tr>
@@ -211,8 +319,8 @@
         El avance esperado usa días calendario e incluye el día de corte y ambos extremos del período.
         No descuenta vacaciones, licencias, emergencias, tiempos compensatorios ni feriados.
         Verde: ratio ≥ {{ dashboard.parametros_sgr.semaforo_verde_porcentaje|floatformat:0 }}%; amarillo: ratio ≥ {{ dashboard.parametros_sgr.semaforo_amarillo_porcentaje|floatformat:0 }}%; rojo: inferior al umbral amarillo.
-        El cumplimiento real se normaliza sobre la cobertura calculable y puede superar el 100%; las asignaciones aplican un tope de {{ dashboard.parametros_sgr.tope_cumplimiento }}% al resultado ponderado.
-        Con cobertura parcial, el semáforo solo representa la parte calculable de la meta.
+        Cada asignación calcula actividades aprobadas que ponderan / objetivo, limita el cumplimiento a {{ dashboard.parametros_sgr.tope_cumplimiento }}% y aplica su ponderación individual. El resultado de la meta promedia esas asignaciones según su ponderación.
     </p>
 </section>
+{% endif %}
 {% endblock %}

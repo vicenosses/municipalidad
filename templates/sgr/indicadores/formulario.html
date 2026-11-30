@@ -19,7 +19,7 @@
         {% for campo in form %}
         <div class="mb-3"{% if campo.name == 'unidad_personalizada' %} id="campo-unidad-personalizada"{% endif %}>
             <label class="form-label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
-            {% if campo.name == 'unidad_medida' or campo.name == 'unidad_personalizada' or campo.name == 'sentido' or campo.name == 'valor_objetivo' or campo.name == 'ponderacion' %}
+            {% if campo.name == 'unidad_medida' or campo.name == 'unidad_personalizada' or campo.name == 'sentido' or campo.name == 'valor_objetivo' %}
             <span class="ayuda-indicador">
                 <button type="button" class="ayuda-indicador-boton" aria-label="Ayuda sobre {{ campo.label }}" aria-describedby="ayuda-{{ campo.name }}">?</button>
                 <span class="ayuda-indicador-texto" role="tooltip" id="ayuda-{{ campo.name }}">
@@ -27,7 +27,7 @@
                     {% elif campo.name == 'unidad_personalizada' %}Escribe el nombre de la unidad cuando selecciones «Otra»; por ejemplo, visitas. Para las demás opciones no es necesario completarla.
                     {% elif campo.name == 'sentido' %}Elige «Mayor es mejor» si se busca aumentar el resultado, o «Menor es mejor» si se busca reducirlo, por ejemplo, los días de respuesta.
                     {% elif campo.name == 'valor_objetivo' %}Es el resultado que se espera alcanzar, expresado en la unidad elegida. Por ejemplo, 20 si la meta es realizar 20 visitas.
-                    {% elif campo.name == 'ponderacion' %}Indica cuánto influye este indicador en el resultado de la meta. Por ejemplo, si le asignas un 20 %, al cumplir su objetivo al 100 % aporta 20 puntos porcentuales al resultado de la meta. La suma de las ponderaciones de los indicadores activos de una misma meta no puede superar el 100 %. Puedes dejarla vacía si aún no está definida.{% endif %}
+                    {% endif %}
                 </span>
             </span>
             {% endif %}

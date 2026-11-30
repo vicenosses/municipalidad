@@ -154,14 +154,21 @@ class HistorialEstadoTests(DatosAportesMixin, TestCase):
         self.assertEqual(cliente.post(url, {'estado': 'en_proceso'}).status_code, 403)
         self.assertEqual(actividad.historial_estados.count(), 1)
 
-    def test_cada_rol_autorizado_deja_identidad_real(self):
-        for rol in ('administrador', 'delegado', 'coordinador', 'funcionario', 'verificador'):
-            actividad = self.crear(rol, titulo=f'Actividad {rol}')
+    def test_roles_operativos_autorizados_dejan_identidad_real(self):
+        for rol in ('administrador', 'delegado', 'coordinador', 'funcionario'):
+            actividad = self.crear('funcionario', titulo=f'Actividad {rol}')
             self.assertEqual(self.cambiar(actividad, 'en_proceso', rol).status_code, 302)
             self.assertEqual(actividad.historial_estados.first().actor, self.usuarios[rol])
         actividad = self.crear()
         self.cambiar(actividad, 'en_proceso', 'administrador')
         self.assertNotEqual(actividad.historial_estados.first().actor, actividad.creado_por)
+
+    def test_verificador_no_puede_registrar_ni_cambiar_estado_de_actividad(self):
+        self.client.force_login(self.usuarios['verificador'])
+        respuesta = self.client.get(reverse('atenciones:crear'))
+        self.assertEqual(respuesta.status_code, 403)
+        actividad = self.crear()
+        self.assertEqual(self.cambiar(actividad, 'en_proceso', 'verificador').status_code, 404)
 
     def test_reglas_de_propiedad_y_reapertura_operativa_no_cambian(self):
         actividad = self.crear()

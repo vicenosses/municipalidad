@@ -6,11 +6,11 @@
     <title>{% block title %}SGR - Municipalidad de La Serena{% endblock %}</title>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% static 'css/interfaz.css' %}?v=6">
+    <link rel="stylesheet" href="{% static 'css/interfaz.css' %}?v=7">
     <style>
         body {
-            background-color: #ffffff;
-            color: #333333;
+            background-color: var(--sgr-canvas, #f3f1ee);
+            color: var(--sgr-text, #322e2b);
             display: flex;
             flex-direction: column;
             min-height: 100vh;
@@ -22,10 +22,34 @@
         .ubicacion-actual .icono-nav { margin-right: .4rem; margin-top: .05rem; }
         .panel-lateral .nav-link { border-radius: .45rem; padding: .55rem .8rem; }
         .icono-nav { width: 1.15rem; height: 1.15rem; margin-right: .65rem; vertical-align: -.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-        .panel-lateral .nav-link:hover, .panel-lateral .nav-link.actual {
-            background: rgba(255,255,255,.18);
+        .panel-lateral .nav-link {
+            transition: background-color .16s ease, box-shadow .16s ease;
         }
-        .panel-lateral .dropdown-item.actual { font-weight: 700; color: #a61e1e; }
+        .panel-lateral .nav-link:hover, .panel-lateral .nav-link:focus-visible {
+            background: rgba(92, 0, 0, .15);
+        }
+        .panel-lateral .nav-link.actual {
+            background: rgba(92, 0, 0, .22);
+            box-shadow: inset 3px 0 0 rgba(255, 255, 255, .72);
+        }
+        .panel-lateral .dropdown-menu {
+            background-color: #b82424;
+            border: 1px solid rgba(255, 255, 255, .2);
+        }
+        .panel-lateral .dropdown-item {
+            border-radius: .35rem;
+            color: rgba(255, 255, 255, .94);
+        }
+        .panel-lateral .dropdown-item:hover,
+        .panel-lateral .dropdown-item:focus-visible {
+            background-color: rgba(92, 0, 0, .2);
+            color: #fff;
+        }
+        .panel-lateral .dropdown-item.actual {
+            background-color: rgba(92, 0, 0, .28);
+            color: #fff;
+            font-weight: 700;
+        }
         @media (min-width: 992px) {
             body.con-panel-lateral { padding-left: 15.5rem; }
             .panel-lateral.navbar {
@@ -47,7 +71,7 @@
             .panel-lateral .navbar-text { display: block; padding: .5rem .8rem; }
         }
         .footer-custom {
-            background-color: #f8f9fa;
+            background-color: var(--sgr-surface-soft, #eeece7);
             border-top: 3px solid #c92a2a;
             margin-top: auto;
         }

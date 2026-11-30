@@ -41,6 +41,7 @@ class HomeView(LoginRequiredMixin, TemplateView):
         context['dashboard_form'] = form
         context['dashboard'] = dashboard
         context['dashboard_actualizado_en'] = timezone.localtime(timezone.now())
+        rol = obtener_rol(self.request.user)
         delegacion = filtros.get('delegacion') if form.is_valid() else None
         delegacion = delegacion or get_delegacion_activa(self.request)
         usuarios = Perfil.objects.filter(activo=True)
@@ -52,8 +53,11 @@ class HomeView(LoginRequiredMixin, TemplateView):
             usuarios = usuarios.filter(usuario=filtros['funcionario'])
         context['total_usuarios'] = usuarios.distinct().count()
         context['metas_individuales'] = []
+        context['resultado_funcionario'] = None
+        context['actividades_funcionario'] = []
+        context['aportes_que_ponderan'] = 0
         periodo = dashboard['periodo']
-        if periodo and delegacion and obtener_rol(self.request.user) in ('funcionario', 'verificador'):
+        if periodo and delegacion and rol in ('funcionario', 'verificador'):
             asignaciones = AsignacionMeta.objects.filter(
                 funcionario=self.request.user, activa=True, meta__activo=True,
                 meta__periodo=periodo, meta__delegacion=delegacion,
@@ -67,6 +71,14 @@ class HomeView(LoginRequiredMixin, TemplateView):
                     'semaforo': calcular_semaforo(resultado.cumplimiento_aplicable,
                                                  context['dashboard']['esperado']),
                 })
+        if rol == 'funcionario':
+            context['resultado_funcionario'] = next(
+                iter(dashboard['resultados_funcionarios']), None,
+            )
+            context['actividades_funcionario'] = dashboard['actividades']
+            context['aportes_que_ponderan'] = sum(
+                fila['resultado'].cantidad for fila in context['metas_individuales']
+            )
         context['total_actividades'] = len(dashboard['actividades'])
         context['evidencias_pendientes'] = sum(
             evidencia.estado == evidencia.Estado.PENDIENTE

@@ -458,7 +458,7 @@ class AtencionViewSet(
     roles_por_accion = {
         'list': ROLES_VALIDOS,
         'retrieve': ROLES_VALIDOS,
-        'create': ROLES_VALIDOS,
+        'create': ('administrador', 'funcionario'),
         'update': ROLES_VALIDOS,
         'partial_update': ROLES_VALIDOS,
         'destroy': ('administrador',),

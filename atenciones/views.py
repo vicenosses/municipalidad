@@ -67,7 +67,6 @@ def puede_cambiar_va_al_tubo(request, atencion):
         'delegado',
         'coordinador',
         'funcionario',
-        'verificador',
     ):
         return False
 
@@ -77,7 +76,7 @@ def puede_cambiar_va_al_tubo(request, atencion):
         or not usuario_tiene_alcance_delegacion(request.user, atencion.delegacion)
     ):
         return False
-    if rol in ('funcionario', 'verificador'):
+    if rol == 'funcionario':
         return atencion.creado_por_id == request.user.pk
     return True
 
@@ -106,6 +105,7 @@ class AtencionListView(FiltroExportMixin, LoginRequiredMixin, ListView):
         'delegacion__nombre',
         'responsable__username',
     )
+
     export_filename = 'atenciones.xlsx'
     export_headers = (
         'Fecha de actividad',
@@ -147,6 +147,9 @@ class AtencionListView(FiltroExportMixin, LoginRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        context['puede_registrar_actividad'] = obtener_rol(self.request.user) in (
+            'administrador', 'funcionario',
+        )
         for atencion in context['atenciones']:
             atencion.estados_disponibles = estados_disponibles(
                 self.request,
@@ -283,13 +286,7 @@ class AtencionEditarView(LoginRequiredMixin, UpdateView):
 
 
 class AtencionEstadoView(RolRequiredMixin, View):
-    roles_permitidos = (
-        'administrador',
-        'delegado',
-        'coordinador',
-        'funcionario',
-        'verificador',
-    )
+    roles_permitidos = ('administrador', 'delegado', 'coordinador', 'funcionario', 'verificador')
 
     def post(self, request, pk):
         atencion = cambiar_estado_actividad(request, pk, request.POST.get('estado'), request.POST.get('motivo', ''))
@@ -372,7 +369,7 @@ class AtencionCreateView(RolRequiredMixin, CreateView):
     form_class = AtencionCiudadanaForm
     template_name = 'atenciones/form.html'
     success_url = reverse_lazy('atenciones:lista')
-    roles_permitidos = ('administrador', 'coordinador', 'funcionario', 'delegado', 'verificador')
+    roles_permitidos = ('administrador', 'funcionario')
 
     def get_initial(self):
         initial = super().get_initial()
@@ -381,7 +378,9 @@ class AtencionCreateView(RolRequiredMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['delegacion_activa'] = get_delegacion_activa(self.request)
+        context['delegacion_activa'] = getattr(
+            context['form'], 'delegacion_activa', get_delegacion_activa(self.request),
+        )
         context['subatenciones'] = context['form'].fields['subatencion'].queryset
         return context
 
@@ -391,7 +390,7 @@ class AtencionCreateView(RolRequiredMixin, CreateView):
         return kwargs
 
     def form_valid(self, form):
-        delegacion = get_delegacion_activa(self.request)
+        delegacion = getattr(form, 'delegacion_activa', None) or get_delegacion_activa(self.request)
         if delegacion is None:
             form.add_error(None, 'Debe tener una delegación activa para registrar la atención.')
             return self.form_invalid(form)

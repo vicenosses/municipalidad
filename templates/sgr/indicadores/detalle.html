@@ -21,16 +21,10 @@
 </div></div>
 {% include "sgr/indicadores/_avance_actividades.html" with avance=avance_actividades %}
 {% include "sgr/indicadores/_resultado.html" with metrica=resultado_indicador %}
-{% include "sgr/indicadores/_ponderacion.html" with ponderado=ponderacion_indicador %}
 <a href="{% url 'sgr:indicador_lista' %}" class="btn btn-outline-secondary mt-3">Volver</a>
 <section class="card shadow-sm mt-4"><div class="card-header bg-white fw-semibold">Historial del objetivo</div>
     <ul class="list-group list-group-flush">{% for cambio in historial_objetivo %}
         <li class="list-group-item">{{ cambio.creado_en|date:"d/m/Y H:i" }} · {{ cambio.usuario|default:"Usuario no disponible" }} · {{ cambio.valor_anterior }} → {{ cambio.valor_nuevo }}. {{ cambio.motivo }}</li>
         {% empty %}<li class="list-group-item text-muted">Sin cambios de objetivo con aportes vinculados.</li>{% endfor %}</ul>
-</section>
-<section class="card shadow-sm mt-4"><div class="card-header bg-white fw-semibold">Historial de ponderación</div>
-    <ul class="list-group list-group-flush">{% for cambio in historial_ponderacion %}
-        <li class="list-group-item">{{ cambio.creado_en|date:"d/m/Y H:i" }} · {{ cambio.usuario|default:"Usuario no disponible" }} · {% if cambio.valor_anterior != None %}{{ cambio.valor_anterior|floatformat:2 }}%{% else %}Sin configurar{% endif %} → {% if cambio.valor_nuevo != None %}{{ cambio.valor_nuevo|floatformat:2 }}%{% else %}Sin configurar{% endif %}. {{ cambio.motivo|default:"Sin motivo: Indicador sin utilización previa." }}</li>
-        {% empty %}<li class="list-group-item text-muted">Sin cambios de ponderación.</li>{% endfor %}</ul>
 </section>
 {% endblock %}

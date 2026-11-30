@@ -21,6 +21,8 @@ class ResultadoAsignacion:
 
 
 def aportes_asignacion(asignacion):
+    if not asignacion.activa:
+        return AporteIndicador.objects.none()
     aportes = AporteIndicador.objects.filter(
         indicador__meta=asignacion.meta,
         actividad__responsable=asignacion.funcionario,

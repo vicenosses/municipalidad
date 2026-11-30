@@ -423,17 +423,17 @@ class AtencionEstadoPermissionsTests(TestCase):
                     AtencionCiudadana.Estado.CERRADA,
                 )
 
-    def test_verificador_creador_avanza_pero_no_reabre_ni_edita_actividad_ajena(self):
+    def test_verificador_no_cambia_estado_de_actividad_propia_o_ajena(self):
         propia = self.crear_actividad(
             'Actividad verificador',
             creador=self.users['verificador'],
         )
-        self.afirmar_transicion(
+        self.afirmar_rechazo(
             self.users['verificador'],
             propia,
             AtencionCiudadana.Estado.EN_PROCESO,
         )
-        self.afirmar_transicion(
+        self.afirmar_rechazo(
             self.users['verificador'],
             propia,
             AtencionCiudadana.Estado.CERRADA,
@@ -1429,7 +1429,8 @@ class AtencionVaAlTuboTests(TestCase):
 
     def test_todos_los_roles_autorizados_definen_valor_al_crear(self):
         creadores = {
-            **self.users,
+            **{rol: user for rol, user in self.users.items()
+               if rol in ('administrador', 'funcionario')},
             'administrador': self.admin,
         }
         for rol, user in creadores.items():
@@ -1456,7 +1457,7 @@ class AtencionVaAlTuboTests(TestCase):
                 self.assertEqual(creada.creado_por, user)
                 self.assertEqual(creada.delegacion, self.delegacion_a)
 
-    def test_funcionario_y_verificador_modifican_solo_actividad_propia(self):
+    def test_funcionario_modifica_su_actividad_y_verificador_no_clasifica_el_tubo(self):
         propia_funcionario = self.crear_actividad(
             'Propia funcionario',
             creador=self.users['funcionario'],
@@ -1469,10 +1470,7 @@ class AtencionVaAlTuboTests(TestCase):
             'Actividad ajena',
             creador=self.users['coordinador'],
         )
-        for rol, propia in (
-            ('funcionario', propia_funcionario),
-            ('verificador', propia_verificador),
-        ):
+        for rol, propia in (('funcionario', propia_funcionario),):
             with self.subTest(rol=rol):
                 response = self.cambiar(self.users[rol], propia, True)
                 self.assertEqual(response.status_code, 302)
@@ -1487,6 +1485,10 @@ class AtencionVaAlTuboTests(TestCase):
                 self.assertEqual(response.status_code, 404)
                 ajena.refresh_from_db()
                 self.assertFalse(ajena.va_al_tubo)
+        response = self.cambiar(self.users['verificador'], propia_verificador, True)
+        self.assertEqual(response.status_code, 404)
+        propia_verificador.refresh_from_db()
+        self.assertFalse(propia_verificador.va_al_tubo)
 
     def test_coordinador_y_delegado_cambian_en_su_delegacion_no_en_otra(self):
         en_otra = self.crear_actividad(
