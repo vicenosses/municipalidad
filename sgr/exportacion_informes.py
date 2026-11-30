@@ -12,7 +12,7 @@ LIMITACIONES = (
     'Calendario inclusivo; sin descontar feriados, licencias, vacaciones, emergencias ni compensatorios. '
     'Los indicadores inactivos no se agregan. Los valores no calculables quedan vacíos con estado explícito. '
     'Los porcentajes se expresan en escala 0 a 100; el cumplimiento individual tiene tope de 120%. '
-    'El semáforo representa solo la cobertura calculable; la regla especial del tubo queda fuera.'
+    'El resultado de meta agrega asignaciones activas por sus ponderaciones. El semáforo compara ese resultado con el avance esperado.'
 )
 
 
@@ -53,13 +53,13 @@ def exportar_informe_excel(informe):
             _agregar_fila(hoja, fila)
         hoja.append([])
         hoja.freeze_panes = 'C8'
-    _agregar_fila(metas, ['Meta', 'Delegación', 'Cumplimiento normalizado (%)',
-        'Resultado ponderado bruto (pp)', 'Cobertura calculable (%)', 'Ponderación asignada (%)',
-        'Ponderación pendiente (%)', 'Configuración completa', 'Indicadores sin ponderación',
-        'Indicadores sin cumplimiento numérico', 'Indicadores sin límite', 'Avance esperado (%)', 'Semáforo'])
+    _agregar_fila(metas, ['Meta', 'Delegación', 'Cumplimiento ponderado de asignaciones (%)',
+        'Resultado ponderado de asignaciones', 'Ponderación asignada promedio (%)', 'Ponderación asignada promedio (%)',
+        'Ponderación pendiente promedio (%)', 'Plan completo por funcionario', 'Indicadores sin ponderación (dato histórico)',
+        'Indicadores sin cumplimiento numérico (medición)', 'Indicadores sin límite (medición)', 'Avance esperado (%)', 'Semáforo'])
     _agregar_fila(indicadores, ['Meta', 'Delegación', 'Indicador', 'Activo', 'Unidad', 'Sentido',
         'Objetivo', 'Resultado actual', 'Cumplimiento (%)', 'Estado de cumplimiento',
-        'Ponderación (%)', 'Resultado ponderado (pp)', 'Estado de ponderación', 'Base utilizada',
+        'Ponderación histórica (no participa en resultado oficial)', 'Resultado histórico (no participa en resultado oficial)', 'Estado de ponderación histórica', 'Base utilizada',
         'Sin valor validado', 'Sin duración calculable', 'Observaciones'])
     _agregar_fila(asignaciones, ['Funcionario', 'Delegación', 'Meta', 'Indicadores asignados', 'Período', 'Objetivo',
         'Ponderación (%)', 'Aportes aprobados y ponderados', 'Cumplimiento aplicable (%)',

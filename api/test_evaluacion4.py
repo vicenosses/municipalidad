@@ -86,6 +86,29 @@ class ApiEvaluacionTests(DatosMetasMixin, TestCase):
         self.assertEqual(respuesta.status_code, 400, respuesta.data)
         self.assertFalse(AtencionCiudadana.objects.filter(titulo='Registro no permitido').exists())
 
+    def test_verificador_no_puede_crear_actividad_por_api(self):
+        self.api.force_authenticate(self.usuarios['verificador'])
+        respuesta = self.api.post('/api/v1/actividades/', {
+            'titulo': 'Actividad no autorizada', 'fecha': '2026-11-10',
+            'solicitante': 'Vecino ficticio', 'tipo': self.tipo.pk,
+            'subatencion': self.sub.pk, 'descripcion': 'Prueba de permisos.',
+        }, format='json')
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertFalse(AtencionCiudadana.objects.filter(titulo='Actividad no autorizada').exists())
+
+    def test_roles_de_consulta_no_pueden_crear_actividad_por_api(self):
+        for rol in ('delegado', 'coordinador', 'verificador'):
+            with self.subTest(rol=rol):
+                self.api.force_authenticate(self.usuarios[rol])
+                respuesta = self.api.post('/api/v1/actividades/', {
+                    'titulo': f'Actividad no autorizada {rol}', 'fecha': '2026-11-10',
+                    'solicitante': 'Vecino ficticio', 'tipo': self.tipo.pk,
+                    'subatencion': self.sub.pk, 'descripcion': 'Prueba de permisos.',
+                }, format='json')
+                self.assertEqual(respuesta.status_code, 403)
+                self.assertFalse(AtencionCiudadana.objects.filter(
+                    titulo=f'Actividad no autorizada {rol}').exists())
+
     def test_administrador_puede_eliminar_actividad_libre(self):
         url = f'/api/v1/actividades/{self.actividad.pk}/'
         self.api.force_authenticate(self.usuarios['administrador'])

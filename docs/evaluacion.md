@@ -83,6 +83,8 @@ El diagrama es una vista lógica de las relaciones principales; no reemplaza el 
 
 El sistema comprueba el rol activo y la delegación autorizada en cada operación; la interfaz no es la única barrera de acceso. Los cargos laborales de la guía no sustituyen estos roles de autorización.
 
+En el inicio del rol Funcionario, el panel prioriza el semáforo y avance ponderado individual, las metas activas asignadas y las actividades propias del período con el estado de sus aportes. Solo los aportes que corresponden a una asignación activa y están en estado «Cumple» se incluyen en el total ponderable. El semáforo compara el avance global con el esperado calculado para el período; muestra los umbrales configurados y considera verde el caso en que el avance esperado sea cero. Los umbrales siguen pendientes de validación docente.
+
 ## Flujos disponibles para la demostración
 
 Usar nombres, RUT, direcciones y descripciones inventados para cada registro.

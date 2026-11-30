@@ -28,6 +28,14 @@
         <h3 id="actividad-contexto" class="h5 fw-bold mb-1">Contexto del registro</h3>
         <p class="small text-muted">Estos datos se asignan según tu sesión.</p>
         <div class="row g-3 mb-3 actividad-form-contexto">
+            {% if form.es_administrador %}
+            <div class="col-md-12">
+                <label class="form-label" for="{{ form.delegacion.id_for_label }}">{{ form.delegacion.label }}</label>
+                {{ form.delegacion }}
+                {% if form.delegacion.errors %}<div class="text-danger small">{{ form.delegacion.errors }}</div>{% endif %}
+                <div class="form-text">Selecciona la delegación para cargar sus vecinos, territorios y metas.</div>
+            </div>
+            {% endif %}
             <div class="col-md-4">
                 <label class="form-label">Delegación activa</label>
                 <input type="text" class="form-control" value="{{ delegacion_activa|default:'Sin delegación activa' }}" readonly>
@@ -207,6 +215,15 @@
     };
     {% endfor %}
     const delegacionActiva = {{ delegacion_activa.pk|default:"null" }};
+    const selectorDelegacion = document.getElementById('id_delegacion');
+    if (selectorDelegacion) {
+        selectorDelegacion.addEventListener('change', function () {
+            const url = new URL(window.location.href);
+            if (selectorDelegacion.value) url.searchParams.set('delegacion', selectorDelegacion.value);
+            else url.searchParams.delete('delegacion');
+            window.location.assign(url.toString());
+        });
+    }
     const tipo = document.getElementById('id_tipo');
     const sub = document.getElementById('id_subatencion');
     function filtrar() {

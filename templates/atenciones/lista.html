@@ -21,7 +21,7 @@
         <h2 class="h3 fw-bold mb-1">{% include 'includes/icono_titulo.html' with icono='actividades' %}Actividades</h2>
         <p class="text-muted small mb-0">Consulta y realiza seguimiento de las actividades registradas.</p>
     </div>
-    <a href="{% url 'atenciones:crear' %}" class="btn btn-custom-red">Registrar actividad</a>
+    {% if puede_registrar_actividad %}<a href="{% url 'atenciones:crear' %}" class="btn btn-custom-red">Registrar actividad</a>{% endif %}
 </div>
 <section class="actividades-filtros shadow-sm mb-4" aria-label="Búsqueda y filtros de actividades">
 {% include "includes/toolbar_listado.html" %}

@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from sgr.models import AsignacionMeta
-from sgr.asignaciones import calcular_resultado_asignacion
+from sgr.asignaciones import calcular_resultado_asignacion, calcular_resultado_con_cantidad
 from sgr.models import AporteIndicador
 from sgr.calculos import calcular_avance_indicador
 from sgr.test_aportes import DatosAportesMixin
@@ -143,6 +143,33 @@ class CalculoAsignacionTests(DatosAportesMixin, TestCase):
         self.assertEqual(resultado.cumplimiento_aplicable, Decimal('120'))
         self.assertEqual(resultado.resultado_ponderado, Decimal('30'))
 
+    def test_asignacion_inactiva_no_aporta_al_resultado_oficial(self):
+        asignacion = AsignacionMeta.objects.create(
+            meta=self.meta_a, funcionario=self.usuarios['funcionario'],
+            cantidad_objetivo=10, ponderacion=20, activa=False,
+        )
+        asignacion.activa = True
+        asignacion.save()
+        aporte = self.asociar()
+        AporteIndicador.objects.filter(pk=aporte.pk).update(estado=AporteIndicador.Estado.CUMPLE)
+        AsignacionMeta.objects.filter(pk=asignacion.pk).update(activa=False)
+        asignacion.refresh_from_db()
+        self.assertEqual(calcular_resultado_asignacion(asignacion).cantidad, 0)
+
+    def test_formula_documentada_de_objetivo_tope_y_ponderacion(self):
+        asignacion = AsignacionMeta.objects.create(
+            meta=self.meta_a, funcionario=self.usuarios['funcionario'],
+            cantidad_objetivo=10, ponderacion=20, activa=False,
+        )
+        calculados = []
+        for ponderacion, cantidad, esperado in ((20, 9, 18), (30, 14, 36), (50, 5, 25)):
+            asignacion.ponderacion = ponderacion
+            asignacion.save()
+            resultado = calcular_resultado_con_cantidad(asignacion, cantidad)
+            self.assertEqual(resultado.resultado_ponderado, Decimal(esperado))
+            calculados.append(resultado.resultado_ponderado)
+        self.assertEqual(sum(calculados), Decimal('79'))
+
     def test_aprobada_sin_ponderar_se_guarda_y_no_suma(self):
         asignacion = AsignacionMeta.objects.create(meta=self.meta_a, funcionario=self.usuarios['funcionario'],
             cantidad_objetivo=1, ponderacion=25)
@@ -178,12 +205,27 @@ class CalculoAsignacionTests(DatosAportesMixin, TestCase):
                                       cantidad_objetivo=80, ponderacion=20)
         ajena = AsignacionMeta.objects.create(meta=self.meta_a, funcionario=self.usuarios['verificador'],
                                       cantidad_objetivo=90, ponderacion=25)
+        aporte = self.asociar()
+        AporteIndicador.objects.filter(pk=aporte.pk).update(estado=AporteIndicador.Estado.CUMPLE)
         self.client.force_login(self.usuarios['funcionario'])
         respuesta = self.client.get(reverse('home'))
         self.assertEqual(respuesta.status_code, 200)
         filas = respuesta.context['metas_individuales']
         self.assertEqual(len(filas), 1)
         self.assertEqual(filas[0]['resultado'].asignacion.funcionario, self.usuarios['funcionario'])
+        self.assertEqual(respuesta.context['resultado_funcionario'].funcionario, self.usuarios['funcionario'])
+        self.assertEqual(respuesta.context['aportes_que_ponderan'], 1)
+        self.assertEqual(
+            {actividad.pk for actividad in respuesta.context['actividades_funcionario']},
+            {self.actividad.pk},
+        )
+        self.assertContains(respuesta, 'Tu semáforo SGR')
+        self.assertContains(respuesta, 'Mis actividades y aportes')
+        self.assertContains(respuesta, 'Actividad con aporte')
+        self.assertContains(respuesta, 'Cumple')
+        self.assertNotContains(respuesta, 'Resultados por funcionario')
+        contenido = respuesta.content.decode()
+        self.assertLess(contenido.index('Tu semáforo SGR'), contenido.index('Mis actividades y aportes'))
         self.assertEqual(self.client.get(reverse('sgr:mi_asignacion', args=[propia.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse('sgr:mi_asignacion', args=[ajena.pk])).status_code, 404)
 

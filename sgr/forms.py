@@ -178,14 +178,12 @@ class MetaParaIndicadorField(forms.ModelChoiceField):
 
 
 class IndicadorForm(forms.ModelForm):
-    motivo_ponderacion = forms.CharField(label='Motivo del cambio de ponderación', required=False,
-        widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
     motivo_objetivo = forms.CharField(label='Motivo del cambio de objetivo', required=False,
                                     widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 2}))
     class Meta:
         model = Indicador
         fields = ('meta', 'nombre', 'descripcion', 'unidad_medida', 'unidad_personalizada',
-                'sentido', 'valor_objetivo', 'ponderacion')
+                'sentido', 'valor_objetivo')
         widgets = {
             'meta': forms.Select(attrs={'class': 'form-select'}),
             'nombre': forms.TextInput(attrs={'class': 'form-control'}),
@@ -194,7 +192,6 @@ class IndicadorForm(forms.ModelForm):
             'unidad_personalizada': forms.TextInput(attrs={'class': 'form-control'}),
             'sentido': forms.Select(attrs={'class': 'form-select'}),
             'valor_objetivo': forms.NumberInput(attrs={'class': 'form-control', 'min': 0, 'step': '0.01'}),
-            'ponderacion': forms.NumberInput(attrs={'class': 'form-control', 'min': '0.01', 'max': '100', 'step': '0.01'}),
         }
         help_texts = {'unidad_personalizada': 'Obligatoria al elegir Otra. Se ignora para unidades estándar.'}
 
@@ -205,8 +202,6 @@ class IndicadorForm(forms.ModelForm):
         self.fields['valor_objetivo'].help_text = 'El objetivo debe ser mayor que cero para mantener el Indicador activo.'
         if not self.instance.pk or not self.instance.tiene_vinculaciones:
             self.fields.pop('motivo_objetivo')
-            self.fields.pop('motivo_ponderacion')
-        self.fields['ponderacion'].widget.attrs['min'] = '0.01' if self.instance.activo else '0'
         if self.instance.pk:
             self.fields.pop('meta')
         else:
@@ -254,9 +249,6 @@ class IndicadorForm(forms.ModelForm):
         self.instance._motivo_objetivo = datos.get('motivo_objetivo', '')
         self.instance._actor_objetivo = self.request.user
         self.instance._request_objetivo = self.request
-        self.instance._motivo_ponderacion = datos.get('motivo_ponderacion', '')
-        self.instance._actor_ponderacion = self.request.user
-        self.instance._request_ponderacion = self.request
         return datos
 
 

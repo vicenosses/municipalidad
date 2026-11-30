@@ -191,7 +191,7 @@ class IndicadorPermisosTests(DatosIndicadoresMixin, TestCase):
         self.entrar('administrador')
         form = self.client.get(self.url_indicador('editar')).context['form']
         self.assertEqual(set(form.fields), {'nombre', 'descripcion', 'unidad_medida',
-                                            'unidad_personalizada', 'sentido', 'valor_objetivo', 'ponderacion'})
+                                            'unidad_personalizada', 'sentido', 'valor_objetivo'})
         respuesta = self.client.post(self.url_indicador('editar'), self.datos_indicador(
             nombre='Editado', meta=self.meta_b.pk, unidad_medida='dias', sentido='menor',
             valor_objetivo='2.50', creado_por=self.usuarios['verificador'].pk, activo='false'))

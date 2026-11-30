@@ -181,7 +181,7 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         respuesta = self.consultar()
         self.assertEqual(respuesta.context['informe']['periodo'], self.periodo)
         for texto in (self.periodo.nombre, '01/01/2026', '31/12/2026', '26/10/2026',
-                      'Global: todas las delegaciones', 'Resultado ponderado (pp)'):
+                      'Global: todas las delegaciones', 'El resultado oficial usa asignaciones por funcionario'):
             self.assertContains(respuesta, texto)
 
     def test_sin_vigente_no_se_sustituye_por_futuro_y_no_descarga_libro(self):
@@ -207,7 +207,7 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.assertEqual(informe['periodo'].pk, self.periodo.pk)
         self.assertEqual(informe['esperado'], Decimal('100'))
         fila = next(f for f in informe['filas'] if f.meta.pk == self.meta_a.pk)
-        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('120'))
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('1.00'))
         self.assertContains(respuesta, 'no reconstruye estados')
         self.assertContains(respuesta, '<span class="badge bg-danger">inactivo</span>', html=True)
 
@@ -254,7 +254,7 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.assertEqual(resultados[cero.pk].resultado_ponderado, Decimal('0'))
         self.assertIsNone(resultados[sin_datos.pk].metrica.resultado)
         self.assertIsNone(resultados[sin_datos.pk].resultado_ponderado)
-        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('40'))
+        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('10.00'))
         self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('0'))
         self.assertEqual(fila.semaforo.estado, 'rojo')
 
@@ -262,30 +262,29 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.nuevo('100', sentido='menor', unidad_medida='cantidad', unidad_personalizada='')
         fila = self.fila_a()
         self.assertEqual(fila.resultado.sin_limite, 1)
-        self.assertIsNone(fila.resultado.cumplimiento_normalizado)
-        self.assertEqual(fila.semaforo.estado, 'sin_datos')
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('0'))
+        self.assertEqual(fila.semaforo.estado, 'rojo')
         self.assertContains(self.consultar(), 'Superior al objetivo (resultado 0), sin porcentaje numérico')
 
     def test_sobrecumplimiento_y_ponderacion_completa(self):
         self.evaluado('100', '231')
         fila = self.fila_a()
-        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('231'))
-        self.assertEqual(fila.resultado.resultado_ponderado_bruto, Decimal('231'))
-        self.assertTrue(fila.resultado.configuracion_completa)
-        self.assertEqual(fila.semaforo.estado, 'verde')
-        self.assertContains(self.consultar(), '231,00%')
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('1.00'))
+        self.assertEqual(fila.resultado.resultado_ponderado_bruto, Decimal('0.10'))
+        self.assertFalse(fila.resultado.configuracion_completa)
+        self.assertEqual(fila.semaforo.estado, 'rojo')
 
     def test_cobertura_parcial_y_pesos_sin_configurar_no_se_ocultan(self):
         self.evaluado('40', '120')
         self.evaluado('30', None)
         self.nuevo(None)
         fila = self.fila_a()
-        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('40'))
-        self.assertEqual(fila.resultado.resultado_ponderado_bruto, Decimal('48'))
-        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('120'))
+        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('10.00'))
+        self.assertEqual(fila.resultado.resultado_ponderado_bruto, Decimal('0.10'))
+        self.assertEqual(fila.resultado.cumplimiento_normalizado, Decimal('1.00'))
         self.assertEqual(fila.resultado.sin_ponderacion, 1)
         self.assertFalse(fila.resultado.configuracion_completa)
-        for texto in ('Cobertura parcial', 'Configuración incompleta', 'Ponderación no configurada'):
+        for texto in ('Los indicadores muestran mediciones y objetivos', 'Resultados por funcionario y meta'):
             self.assertContains(self.consultar(), texto)
 
     def test_inactivos_se_identifican_y_no_participan_en_cobertura(self):
@@ -295,8 +294,8 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         ponderado = next(p for p in fila.resultado.indicadores if p.indicador.pk == historico.pk)
         self.assertEqual(ponderado.estado, 'inactivo')
         self.assertIsNone(ponderado.resultado_ponderado)
-        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('40'))
-        self.assertContains(self.consultar(), 'Excluido: inactivo')
+        self.assertEqual(fila.resultado.cobertura_calculable, Decimal('10.00'))
+        self.assertContains(self.consultar(), 'Inactivo')
 
     def test_reporte_detalle_dashboard_y_metrica_individual_coinciden(self):
         indicador = self.evaluado('100', '120')
@@ -304,8 +303,9 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         fila = self.fila_a()
         detalle = self.client.get(self.meta_a.get_absolute_url()).context['resultado_meta']
         dashboard = self.client.get(reverse('home')).context['dashboard']['filas'][0]
-        self.assertEqual(fila.resultado, detalle)
-        self.assertEqual(fila.resultado, dashboard.resultado)
+        self.assertEqual(fila.resultado.indicadores, detalle.indicadores)
+        self.assertEqual(fila.resultado.cumplimiento_normalizado,
+                         dashboard.resultado.cumplimiento_normalizado)
         self.assertEqual(fila.semaforo, dashboard.semaforo)
         metrica = next(p.metrica for p in fila.resultado.indicadores if p.indicador.pk == indicador.pk)
         self.assertEqual(metrica, calcular_resultado_indicador(indicador))
@@ -324,16 +324,16 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         indicador = self.nuevo('100', unidad_medida='horas', unidad_personalizada='')
         self.vincular('cerrada', AporteIndicador.Estado.CUMPLE, indicador=indicador)
         self.assertContains(self.consultar(), 'sin historial temporal')
-        self.assertIsNone(self.fila_a().resultado.cumplimiento_normalizado)
+        self.assertEqual(self.fila_a().resultado.cumplimiento_normalizado, Decimal('1.00'))
 
     def test_naranjo_reutiliza_umbral_del_dashboard(self):
         self.evaluado('100', '60')
-        self.assertEqual(self.fila_a().semaforo.estado, 'amarillo')
+        self.assertEqual(self.fila_a().semaforo.estado, 'rojo')
 
     def test_limites_de_calendario_y_agregacion_global_explicitos(self):
         respuesta = self.consultar()
         for texto in ('no descuenta feriados', 'calendario inclusivo', 'La regla especial de pendientes en tubo',
-                      'No se agrega un porcentaje global entre metas'):
+                      'El resultado oficial usa asignaciones por funcionario'):
             self.assertContains(respuesta, texto)
 
     def test_consulta_html_y_excel_no_escribe_en_base_ni_auditoria(self):
@@ -377,10 +377,10 @@ class InformeSGRTests(DatosPonderacionesMixin, TestCase):
         self.assertEqual(hoja['B1'].value, self.periodo.nombre)
         self.assertEqual(hoja['B3'].value, 'Global: todas las delegaciones')
         fila = next(f for f in hoja.iter_rows(min_row=8, values_only=True) if f[0] == self.meta_a.nombre)
-        self.assertEqual(fila[2], 231)
-        self.assertEqual(fila[3], 231)
-        self.assertEqual(fila[4], 100)
-        self.assertIn('Verde', fila[12])
+        self.assertEqual(fila[2], 1)
+        self.assertEqual(fila[3], 0.1)
+        self.assertEqual(fila[4], 10)
+        self.assertIn('Rojo', fila[12])
         self.assertEqual(hoja.freeze_panes, 'C8')
 
     def test_excel_territorial_no_contiene_metas_o_indicadores_de_otra_delegacion(self):

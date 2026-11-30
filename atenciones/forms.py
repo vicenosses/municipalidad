@@ -4,8 +4,9 @@ from django.db.models import Q
 from agenda.validaciones import validar_y_formatear_rut
 from atenciones.models import AtencionCiudadana
 from catalogos.models import SubAtencion, TipoAtencion
-from usuarios.sesion import get_delegacion_activa
+from usuarios.sesion import delegaciones_autorizadas, get_delegacion_activa
 from usuarios.models import Territorio, Vecino
+from usuarios.mixins import obtener_rol
 from sgr.models import AporteIndicador, Indicador, Meta
 from sgr.aportes import indicadores_para_actividad
 from sgr.plazos import dentro_plazo
@@ -106,6 +107,30 @@ class AtencionCiudadanaForm(forms.ModelForm):
         if not self.is_bound and not self.instance.pk:
             self.fields['avance'].initial = 0
         self.delegacion_activa = get_delegacion_activa(request) if request else None
+        self.es_administrador = bool(request and obtener_rol(request.user) == 'administrador')
+        if self.es_administrador:
+            delegacion_de_sesion = self.delegacion_activa
+            delegaciones = delegaciones_autorizadas(request.user)
+            campo_delegacion = forms.ModelChoiceField(
+                label='Delegación de la actividad', queryset=delegaciones,
+                required=delegacion_de_sesion is None,
+                empty_label='Selecciona una delegación',
+                widget=forms.Select(attrs={'class': 'form-select', 'id': 'id_delegacion'}),
+            )
+            if delegacion_de_sesion:
+                # Preserve the established session scope; never let a posted
+                # delegation widen or redirect an already scoped session.
+                campo_delegacion.disabled = True
+            else:
+                valor = self.data.get('delegacion') if self.is_bound else request.GET.get('delegacion')
+                try:
+                    seleccionada = delegaciones.filter(pk=valor).first() if valor else None
+                except (TypeError, ValueError):
+                    seleccionada = None
+                if seleccionada:
+                    self.delegacion_activa = seleccionada
+            campo_delegacion.initial = self.delegacion_activa.pk if self.delegacion_activa else None
+            self.fields['delegacion'] = campo_delegacion
         self.fields['vecino_solicitante'].queryset = (
             Vecino.objects.filter(activo=True, territorio__delegacion=self.delegacion_activa)
             .select_related('territorio', 'territorio__delegacion')

@@ -10,7 +10,6 @@ from auditoria.utils import registrar_auditoria
 from sgr.forms import IndicadorFiltroForm, IndicadorForm
 from sgr.calculos import calcular_avance_indicador, calcular_resultado_indicador
 from sgr.models import Indicador, Meta
-from sgr.ponderaciones import ponderar_resultado
 from sgr.permisos import (
     ROLES_ESTADO_META, ROLES_METAS, indicador_modificable, indicadores_visibles,
     metas_visibles, puede_crear_meta,
@@ -78,8 +77,6 @@ class IndicadorDetailView(IndicadorConsultaMixin, DetailView):
         context['historial_objetivo'] = self.object.historial_objetivo.select_related('usuario')
         context['avance_actividades'] = calcular_avance_indicador(self.object)
         context['resultado_indicador'] = calcular_resultado_indicador(self.object)
-        context['ponderacion_indicador'] = ponderar_resultado(self.object, context['resultado_indicador'])
-        context['historial_ponderacion'] = self.object.historial_ponderacion.select_related('usuario')
         return context
 
 
@@ -143,7 +140,7 @@ class IndicadorCreateView(IndicadorGuardarMixin, CreateView):
                     indicador = Indicador(meta=meta, creado_por=self.request.user, **{
                         campo: form.cleaned_data[campo] for campo in (
                             'nombre', 'descripcion', 'unidad_medida', 'unidad_personalizada',
-                            'sentido', 'valor_objetivo', 'ponderacion',
+                            'sentido', 'valor_objetivo',
                         )
                     })
                     try:

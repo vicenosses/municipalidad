@@ -3,6 +3,8 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.db.models import Prefetch
 from django.utils import timezone
+from types import SimpleNamespace
+from decimal import Decimal
 
 from agenda.models import Compromiso
 from atenciones.models import AtencionCiudadana, ReconocimientoCiudadano
@@ -13,8 +15,9 @@ from hitos.models import Hito
 from sgr.dashboard import FilaMeta, calcular_avance_esperado, calcular_semaforo, obtener_periodo_vigente
 from sgr.asignaciones import calcular_resultado_asignacion
 from sgr.models import AporteIndicador, AsignacionMeta, Meta
-from sgr.permisos import ROLES_INFORMES, ROLES_METAS
+from sgr.parametros import obtener_parametros_sgr
 from sgr.ponderaciones import calcular_resultados_metas
+from sgr.permisos import ROLES_INFORMES, ROLES_METAS
 from usuarios.mixins import obtener_rol
 from usuarios.sesion import delegaciones_autorizadas, get_delegacion_activa
 
@@ -96,13 +99,48 @@ def construir_informe(
     if meta is not None:
         metas = metas.filter(pk=meta.pk)
     metas = list(metas)
-    resultados = calcular_resultados_metas(metas)
+    resultados_metricas = calcular_resultados_metas(metas)
+    asignaciones_base = AsignacionMeta.objects.filter(
+        meta__in=metas, activa=True,
+    ).select_related('meta', 'funcionario').prefetch_related('indicadores')
+    if funcionario is not None:
+        asignaciones_base = asignaciones_base.filter(funcionario=funcionario)
+    resultados_asignacion_meta = {}
+    for resultado_asignacion in map(calcular_resultado_asignacion, asignaciones_base):
+        resultados_asignacion_meta.setdefault(resultado_asignacion.asignacion.meta_id, []).append(resultado_asignacion)
+    parametros = obtener_parametros_sgr()
+    esperado_ponderacion = parametros['suma_ponderaciones_esperada']
     for meta_actual in metas:
-        resultado = resultados[meta_actual.pk]
+        resultados = resultados_asignacion_meta.get(meta_actual.pk, [])
+        peso_total = sum((fila.asignacion.ponderacion for fila in resultados), start=Decimal('0'))
+        puntaje = sum((fila.resultado_ponderado for fila in resultados), start=Decimal('0'))
+        # Cada funcionario tiene un plan que suma el porcentaje configurado;
+        # agregamos por pesos para que cada plan completo tenga la misma base.
+        cumplimiento = puntaje * Decimal('100') / peso_total if peso_total else None
+        funcionarios = {fila.asignacion.funcionario_id for fila in resultados}
+        totales_por_funcionario = {}
+        for fila in resultados:
+            totales_por_funcionario[fila.asignacion.funcionario_id] = (
+                totales_por_funcionario.get(fila.asignacion.funcionario_id, Decimal('0'))
+                + fila.asignacion.ponderacion
+            )
+        resultado = SimpleNamespace(
+            indicadores=resultados_metricas[meta_actual.pk].indicadores,
+            resultado_ponderado_bruto=puntaje,
+            cumplimiento_normalizado=cumplimiento,
+            cobertura_calculable=(peso_total / len(funcionarios) if funcionarios else Decimal('0')),
+            ponderacion_asignada=(peso_total / len(funcionarios) if funcionarios else Decimal('0')),
+            ponderacion_pendiente=(esperado_ponderacion - peso_total / len(funcionarios)
+                                   if funcionarios else esperado_ponderacion),
+            sin_ponderacion=resultados_metricas[meta_actual.pk].sin_ponderacion,
+            sin_limite=resultados_metricas[meta_actual.pk].sin_limite,
+            sin_resultado=resultados_metricas[meta_actual.pk].sin_resultado,
+            configuracion_completa=bool(funcionarios) and all(
+                total == esperado_ponderacion for total in totales_por_funcionario.values()
+            ),
+        )
         contexto['filas'].append(FilaMeta(meta_actual, resultado,
             calcular_semaforo(resultado.cumplimiento_normalizado, esperado)))
-        contexto['total_indicadores'] += len(resultado.indicadores)
-        contexto['indicadores_activos'] += sum(f.indicador.activo for f in resultado.indicadores)
         contexto['metas_calculables'] += resultado.cumplimiento_normalizado is not None
         contexto['metas_incompletas'] += not resultado.configuracion_completa
     contexto['total_metas'] = len(metas)
