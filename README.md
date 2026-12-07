@@ -125,6 +125,31 @@ python manage.py runserver
 http://127.0.0.1:8000/
 ```
 
+## Pruebas
+
+Las pruebas unitarias y de integración de Django se ejecutan con:
+
+```powershell
+python manage.py test
+```
+
+Las pruebas Selenium automatizan los casos funcionales PT-01 a PT-09 de la guía. Se necesita Google Chrome o Microsoft Edge instalado; Selenium Manager administra automáticamente el controlador del navegador. La suite inicia su propio servidor y usa una base de datos de prueba aislada, por lo que no es necesario tener `runserver` activo ni aplica cambios a la base de desarrollo.
+
+Ejecuta solo los casos Selenium con:
+
+```powershell
+python manage.py test atenciones.test_selenium_plan evidencias.test_selenium_plan sgr.test_selenium_plan agenda.test_selenium_plan
+```
+
+Las pruebas se ejecutan en modo headless por defecto. Para ver Chrome durante la ejecución:
+
+```powershell
+$env:SELENIUM_HEADLESS = '0'
+python manage.py test atenciones.test_selenium_plan evidencias.test_selenium_plan sgr.test_selenium_plan agenda.test_selenium_plan
+```
+
+Los casos de estrés y rendimiento también aparecen en la guía, pero requieren definir concurrencia y tiempos objetivo antes de poder automatizar un resultado aprobado/reprobado.
+
 ## Configuración del correo
 
 Para enviar correos de recuperación, completar las variables de correo en el archivo `.env`. Si se utiliza Gmail, se debe configurar una **contraseña de aplicación** y no la contraseña habitual de la cuenta.
