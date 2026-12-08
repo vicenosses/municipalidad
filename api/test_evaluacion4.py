@@ -168,7 +168,7 @@ class ApiEvaluacionTests(DatosMetasMixin, TestCase):
             self.assertIn('delete', contenido['paths'][f'/api/v1/{recurso}/{{id}}/'])
         self.assertEqual(self.client.get('/api/swagger/').status_code, 200)
         self.assertEqual(self.client.get('/api/redoc/').status_code, 200)
-        for recurso in ('actividades', 'ampliaciones', 'delegaciones', 'territorios', 'tipos-atencion', 'subatenciones'):
+        for recurso in ('actividades', 'delegaciones', 'territorios', 'tipos-atencion', 'subatenciones'):
             self.assertEqual(contenido['paths'][f'/api/v1/{recurso}/']['get']['tags'], [recurso])
         self.assertEqual(contenido['paths']['/api/v1/auth/token/']['post']['tags'], ['auth'])
 

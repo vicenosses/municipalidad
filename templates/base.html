@@ -134,9 +134,6 @@
                         <ul class="dropdown-menu" aria-labelledby="menuTubo">
                             <li><a class="dropdown-item" href="{% url 'agenda:lista' %}">Compromisos</a></li>
                             <li><a class="dropdown-item" href="{% url 'agenda:tubo' %}">Tubo de gestión</a></li>
-                            {% if sesion_rol_codigo == 'administrador' or sesion_rol_codigo == 'delegado' or sesion_rol_codigo == 'coordinador' or sesion_rol_codigo == 'verificador' %}
-                            <li><a class="dropdown-item" href="{% url 'agenda:ampliaciones' %}">Ampliaciones de plazo</a></li>
-                            {% endif %}
                             <li><a class="dropdown-item" href="{% url 'agenda:cartas:lista' %}">Tubo de cartas</a></li>
                             <li><a class="dropdown-item" href="{% url 'agenda:hitos:lista' %}">Hitos</a></li>
                         </ul>
