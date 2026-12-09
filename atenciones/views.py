@@ -15,6 +15,7 @@ from atenciones.forms import (
     AtencionVaAlTuboForm,
     FiltroVaAlTuboForm,
 )
+from atenciones.contacto import datos_contacto_solicitante
 from atenciones.models import AtencionCiudadana
 from atenciones.estados import cambiar_estado_actividad, registrar_creacion_actividad
 from atenciones.permisos import (
@@ -429,11 +430,14 @@ class AtencionCreateView(RolRequiredMixin, CreateView):
                 registrar_creacion_actividad(form.instance, self.request.user)
                 if form.cleaned_data.get('va_al_tubo'):
                     from agenda.models import Compromiso, HistorialCompromiso
+                    rut_solicitante, telefono_solicitante = datos_contacto_solicitante(
+                        form.instance, self.request.user,
+                    )
                     compromiso = Compromiso.objects.create(
                         titulo=form.instance.titulo, descripcion=form.instance.descripcion,
                         solicitante=form.instance.solicitante, fecha_hora=form.cleaned_data['plazo_tubo'],
-                        rut_solicitante=form.cleaned_data.get('rut_tubo', ''),
-                        telefono_solicitante=form.cleaned_data.get('telefono_tubo', ''),
+                        rut_solicitante=rut_solicitante,
+                        telefono_solicitante=telefono_solicitante,
                         responsable=self.request.user, creado_por=self.request.user, delegacion=delegacion,
                     )
                     compromiso.actividades.add(form.instance)

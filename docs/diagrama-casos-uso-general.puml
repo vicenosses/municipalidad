@@ -24,7 +24,7 @@ rectangle "Sistema de Gestión de Resultados Municipal (SGR)" {
     usecase "Registrar y gestionar\nactividades de atención" as UC_Atenciones
     usecase "Registrar reclamos\ny felicitaciones" as UC_Reconocimientos
     usecase "Cargar, consultar\ny validar evidencias" as UC_Evidencias
-    usecase "Gestionar compromisos,\nseguimientos y ampliaciones" as UC_Compromisos
+    usecase "Gestionar compromisos y\nseguimientos" as UC_Compromisos
     usecase "Consultar Tubo\nde gestión" as UC_Tubo
     usecase "Gestionar casos\nde atención social" as UC_Social
     usecase "Gestionar cartas\ny documentos" as UC_Cartas

@@ -4,7 +4,6 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from api.views import (
     AccesoTokenView,
-    AmpliacionViewSet,
     AporteViewSet,
     AsignacionMetaViewSet,
     AtencionViewSet,
@@ -45,7 +44,6 @@ router.register('asignaciones', AsignacionMetaViewSet, basename='asignacion')
 router.register('indicadores', IndicadorViewSet, basename='indicador')
 router.register('actividades', AtencionViewSet, basename='actividad')
 router.register('compromisos', CompromisoViewSet, basename='compromiso')
-router.register('ampliaciones', AmpliacionViewSet, basename='ampliacion')
 router.register('evidencias', EvidenciaViewSet, basename='evidencia')
 router.register('aportes', AporteViewSet, basename='aporte')
 router.register('gestiones-sociales', GestionSocialViewSet, basename='gestion-social')

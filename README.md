@@ -16,7 +16,7 @@ Facilitar el registro, la organización y el seguimiento de la información muni
 - Registro y seguimiento de actividades.
 - Administración de tipos y subtipos de atención.
 - Registro y validación de evidencias.
-- Gestión de compromisos y solicitudes de ampliación de plazo.
+- Gestión de compromisos y seguimiento.
 - Seguimiento de gestiones sociales y sus plazos entre hitos.
 - Registro de reclamos y felicitaciones ciudadanas.
 - Administración de períodos, metas e indicadores SGR.
@@ -125,6 +125,31 @@ python manage.py runserver
 http://127.0.0.1:8000/
 ```
 
+## Pruebas
+
+Las pruebas unitarias y de integración de Django se ejecutan con:
+
+```powershell
+python manage.py test
+```
+
+Las pruebas Selenium automatizan los casos funcionales PT-01 a PT-09 de la guía. Se necesita Google Chrome o Microsoft Edge instalado; Selenium Manager administra automáticamente el controlador del navegador. La suite inicia su propio servidor y usa una base de datos de prueba aislada, por lo que no es necesario tener `runserver` activo ni aplica cambios a la base de desarrollo.
+
+Ejecuta solo los casos Selenium con:
+
+```powershell
+python manage.py test atenciones.test_selenium_plan evidencias.test_selenium_plan sgr.test_selenium_plan agenda.test_selenium_plan
+```
+
+Las pruebas se ejecutan en modo headless por defecto. Para ver Chrome durante la ejecución:
+
+```powershell
+$env:SELENIUM_HEADLESS = '0'
+python manage.py test atenciones.test_selenium_plan evidencias.test_selenium_plan sgr.test_selenium_plan agenda.test_selenium_plan
+```
+
+Los casos de estrés y rendimiento también aparecen en la guía, pero requieren definir concurrencia y tiempos objetivo antes de poder automatizar un resultado aprobado/reprobado.
+
 ## Configuración del correo
 
 Para enviar correos de recuperación, completar las variables de correo en el archivo `.env`. Si se utiliza Gmail, se debe configurar una **contraseña de aplicación** y no la contraseña habitual de la cuenta.
@@ -142,7 +167,7 @@ Entre las entidades principales se encuentran:
 - Usuarios y perfiles.
 - Roles y delegaciones.
 - Actividades y evidencias.
-- Compromisos y solicitudes de ampliación.
+- Compromisos y seguimientos.
 - Períodos, metas e indicadores.
 - Registros de auditoría.
 
@@ -176,7 +201,7 @@ Los access tokens vencen en 15 minutos y los refresh en 24 horas. Los intentos f
 | `/cargos/`, `/roles/` | Catálogos administrativos; nunca se exponen las reglas internas de permisos. |
 | `/tipos-atencion/`, `/subatenciones/`, `/vecinos/?q=...` | Catálogos y búsqueda/autocompletado de vecinos. |
 | `/periodos/`, `/metas/`, `/asignaciones/`, `/indicadores/` | Estructura y asignaciones del SGR. |
-| `/actividades/`, `/compromisos/`, `/ampliaciones/` | Actividades, tubo de compromisos y solicitudes de ampliación. |
+| `/actividades/`, `/compromisos/` | Actividades y tubo de compromisos. |
 | `/evidencias/`, `/aportes/` | Evidencias y propuestas/revisiones de aportes a indicadores. |
 | `/gestiones-sociales/`, `/cartas/`, `/hitos/` | Seguimiento social, cartas y etapas de seguimiento. |
 | `/tubo/` | Vista unificada de actividades, compromisos, gestiones sociales y cartas. |
@@ -190,7 +215,6 @@ Los listados están paginados (50 elementos como máximo por página). El tubo a
 - `POST /actividades/` registra una actividad usando las mismas validaciones de tipos, subtipos, territorio, indicadores y evidencias que el formulario web. Acepta los campos del formulario `AtencionCiudadanaForm`; si `va_al_tubo` es verdadero, también requiere `plazo_tubo`.
 - `POST /actividades/{id}/estado/`, `/tubo/` y `/disponibilidad/` ejecutan las transiciones autorizadas.
 - `GET /compromisos/{id}/seguimientos/` consulta avances y observaciones autorizados; `POST` en la misma ruta recibe `tipo` (`avance` u `observacion`) y `descripcion` para registrar un seguimiento en un compromiso no realizado.
-- `POST /compromisos/` registra compromisos y sus relaciones con actividades. `POST /compromisos/{id}/solicitar-ampliacion/` crea una solicitud; `POST /ampliaciones/{id}/decision/` recibe `{"accion": "aprobar"}` o `{"accion": "rechazar"}`.
 - `POST /evidencias/` carga una evidencia `multipart/form-data` vinculada a exactamente una actividad o compromiso. El archivo se entrega solo por `GET /evidencias/{id}/archivo/` después de comprobar el acceso. La validación se efectúa en `POST /evidencias/{id}/validar/`.
 - `POST /aportes/proponer/` recibe `actividad`, `indicador`, `valor_declarado` y `version`; `POST /aportes/{id}/validar/` aplica la revisión del SGR con control de concurrencia.
 - `GET /gestiones-sociales/{id}/seguimientos/` consulta los avances y observaciones autorizados; `POST` en la misma ruta recibe `tipo` (`avance` u `observacion`) y `descripcion`. Solo el responsable o los gestores autorizados pueden registrar seguimiento en gestiones activas y abiertas.

@@ -21,9 +21,10 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiExample, OpenApiTypes, OpenApiResponse
 
-from agenda.forms import CompromisoForm, SolicitudAmpliacionForm, SeguimientoCompromisoForm
-from agenda.models import Compromiso, HistorialCompromiso, SolicitudAmpliacion
+from agenda.forms import CompromisoForm, SeguimientoCompromisoForm
+from agenda.models import Compromiso, HistorialCompromiso
 from agenda.views import compromisos_visibles
+from atenciones.contacto import datos_contacto_solicitante
 from atenciones.estados import cambiar_estado_actividad, registrar_creacion_actividad
 from atenciones.forms import AtencionCiudadanaForm, AtencionEditarForm
 from atenciones.models import AtencionCiudadana
@@ -501,13 +502,16 @@ class AtencionViewSet(
                 raise ValidationError(getattr(error, 'message_dict', error.messages)) from error
             registrar_creacion_actividad(atencion, request.user)
             if form.cleaned_data.get('va_al_tubo'):
+                rut_solicitante, telefono_solicitante = datos_contacto_solicitante(
+                    atencion, request.user,
+                )
                 compromiso = Compromiso.objects.create(
                     titulo=atencion.titulo,
                     descripcion=atencion.descripcion,
                     solicitante=atencion.solicitante,
                     fecha_hora=form.cleaned_data['plazo_tubo'],
-                    rut_solicitante=form.cleaned_data.get('rut_tubo', ''),
-                    telefono_solicitante=form.cleaned_data.get('telefono_tubo', ''),
+                    rut_solicitante=rut_solicitante,
+                    telefono_solicitante=telefono_solicitante,
                     responsable=request.user,
                     creado_por=request.user,
                     delegacion=delegacion,
@@ -641,7 +645,6 @@ class CompromisoViewSet(
         'list': ROLES_VALIDOS,
         'retrieve': ROLES_VALIDOS,
         'create': ROLES_VALIDOS,
-        'solicitar_ampliacion': ROLES_VALIDOS,
         'seguimientos': ROLES_VALIDOS,
     }
 
@@ -698,108 +701,6 @@ class CompromisoViewSet(
             return Response(form.errors.get_json_data(), status=status.HTTP_400_BAD_REQUEST)
         evento = registrar_seguimiento(request, compromiso.pk, **form.cleaned_data)
         return Response(SeguimientoCompromisoSerializer(evento).data, status=status.HTTP_201_CREATED)
-
-    @action(detail=True, methods=('post',), url_path='solicitar-ampliacion')
-    def solicitar_ampliacion(self, request, pk=None):
-        visible = self.get_object()
-        with transaction.atomic():
-            compromiso = Compromiso.objects.select_for_update().get(pk=visible.pk)
-            if compromiso.responsable_id != request.user.pk or compromiso.estado == Compromiso.Estado.REALIZADO:
-                raise PermissionDenied('Solo la persona responsable puede solicitar una ampliación pendiente.')
-            if compromiso.solicitudes_ampliacion.filter(estado=SolicitudAmpliacion.Estado.PENDIENTE).exists():
-                raise ValidationError('Ya existe una solicitud pendiente para este compromiso.')
-            form = SolicitudAmpliacionForm(request.data, compromiso=compromiso)
-            if not form.is_valid():
-                return Response(form.errors.get_json_data(), status=status.HTTP_400_BAD_REQUEST)
-            solicitud = form.save(commit=False)
-            solicitud.compromiso = compromiso
-            solicitud.solicitante = request.user
-            solicitud.plazo_anterior = compromiso.fecha_hora
-            solicitud.save()
-            registrar_auditoria(request, 'solicitar_ampliacion', compromiso, 'Solicitud de ampliación creada.')
-        return Response({
-            'id': solicitud.pk,
-            'compromiso': compromiso.codigo,
-            'estado': solicitud.estado,
-            'plazo_propuesto': solicitud.plazo_propuesto,
-        }, status=status.HTTP_201_CREATED)
-
-
-class AmpliacionSerializer(serializers.ModelSerializer):
-    solicitante = serializers.CharField(source='solicitante.username', read_only=True)
-    compromiso_codigo = serializers.CharField(source='compromiso.codigo', read_only=True)
-
-    class Meta:
-        model = SolicitudAmpliacion
-        fields = (
-            'id', 'compromiso', 'compromiso_codigo', 'solicitante', 'plazo_anterior',
-            'plazo_propuesto', 'motivo', 'estado', 'creado', 'decidido_por', 'fecha_decision',
-        )
-        read_only_fields = fields
-
-
-class AmpliacionViewSet(
-    BaseViewSet,
-    mixins.ListModelMixin,
-    mixins.RetrieveModelMixin,
-    viewsets.GenericViewSet,
-):
-    serializer_class = AmpliacionSerializer
-    queryset = SolicitudAmpliacion.objects.all()
-    roles_por_accion = {
-        'list': ('administrador', 'delegado', 'coordinador', 'verificador'),
-        'retrieve': ('administrador', 'delegado', 'coordinador', 'verificador'),
-        'decision': ('administrador', 'delegado', 'coordinador', 'verificador'),
-    }
-
-    def get_queryset(self):
-        _seleccionar_delegacion(self.request)
-        return SolicitudAmpliacion.objects.filter(
-            compromiso__in=compromisos_visibles(self.request),
-        ).select_related('compromiso', 'solicitante', 'decidido_por')
-
-    @action(detail=True, methods=('post',), url_path='decision')
-    def decision(self, request, pk=None):
-        accion = request.data.get('accion')
-        if accion not in ('aprobar', 'rechazar'):
-            raise ValidationError({'accion': 'Use aprobar o rechazar.'})
-        with transaction.atomic():
-            solicitud = get_object_or_404(
-                SolicitudAmpliacion.objects.select_for_update().select_related('compromiso'),
-                pk=pk,
-                compromiso__in=compromisos_visibles(request),
-            )
-            compromiso = Compromiso.objects.select_for_update().get(pk=solicitud.compromiso_id)
-            if solicitud.estado != SolicitudAmpliacion.Estado.PENDIENTE:
-                raise ValidationError('Esta solicitud ya fue resuelta.')
-            if accion == 'aprobar' and (
-                compromiso.estado == Compromiso.Estado.REALIZADO
-                or compromiso.fecha_hora != solicitud.plazo_anterior
-            ):
-                raise ValidationError('El compromiso cambió; revise el plazo antes de aprobar.')
-            if accion == 'aprobar':
-                compromiso.fecha_hora = solicitud.plazo_propuesto
-                compromiso.save(update_fields=['fecha_hora'])
-                HistorialCompromiso.objects.create(
-                    compromiso=compromiso,
-                    campo='fecha_hora',
-                    valor_anterior=solicitud.plazo_anterior.isoformat(),
-                    valor_nuevo=solicitud.plazo_propuesto.isoformat(),
-                    motivo=solicitud.motivo,
-                    realizado_por=request.user,
-                )
-            solicitud.estado = (
-                SolicitudAmpliacion.Estado.APROBADA if accion == 'aprobar'
-                else SolicitudAmpliacion.Estado.RECHAZADA
-            )
-            solicitud.decidido_por = request.user
-            solicitud.fecha_decision = timezone.now()
-            solicitud.save(update_fields=['estado', 'decidido_por', 'fecha_decision'])
-            registrar_auditoria(
-                request, solicitud.estado, compromiso,
-                f'Solicitud de ampliación {solicitud.pk} resuelta.',
-            )
-        return Response(self.get_serializer(solicitud).data)
 
 
 class EvidenciaViewSet(

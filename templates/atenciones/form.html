@@ -77,7 +77,7 @@
         <section class="actividad-form-seccion" aria-labelledby="actividad-tubo">
             <h3 id="actividad-tubo" class="h5 fw-bold mb-1">Seguimiento en el tubo</h3>
             <p class="small text-muted">Si requiere seguimiento, indica la fecha y hora límite.</p>
-            {% for field in form %}{% if field.name == 'va_al_tubo' or field.name == 'plazo_tubo' or field.name == 'rut_tubo' or field.name == 'telefono_tubo' %}{% include 'atenciones/_campo_actividad.html' with field=field %}{% endif %}{% endfor %}
+            {% for field in form %}{% if field.name == 'va_al_tubo' or field.name == 'plazo_tubo' %}{% include 'atenciones/_campo_actividad.html' with field=field %}{% endif %}{% endfor %}
         </section>
         <section class="actividad-form-seccion" aria-labelledby="actividad-meta">
             <h3 id="actividad-meta" class="h5 fw-bold mb-1">Vinculación a una meta</h3>
@@ -121,10 +121,6 @@
         function actualizarPlazo() {
             contenedorPlazo.hidden = !vaAlTubo.checked;
             plazoTubo.required = vaAlTubo.checked;
-            ['id_rut_tubo', 'id_telefono_tubo'].forEach(function (id) {
-                const campo = document.getElementById(id);
-                if (campo) campo.closest('.mb-3').hidden = !vaAlTubo.checked;
-            });
         }
         vaAlTubo.addEventListener('change', actualizarPlazo);
         actualizarPlazo();

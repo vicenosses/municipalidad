@@ -51,10 +51,6 @@ class AtencionCiudadanaForm(forms.ModelForm):
     plazo_tubo = forms.DateTimeField(label='Fecha y hora límite del tubo', required=False,
         widget=forms.DateTimeInput(attrs={'class': 'form-control', 'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'),
         input_formats=['%Y-%m-%dT%H:%M'])
-    rut_tubo = forms.CharField(label='RUT del solicitante', max_length=20, required=False,
-        widget=forms.TextInput(attrs={'class': 'form-control'}))
-    telefono_tubo = forms.CharField(label='Teléfono del solicitante', max_length=30, required=False,
-        widget=forms.TextInput(attrs={'class': 'form-control'}))
     vincular_meta = forms.BooleanField(label='¿Vincular esta actividad a una meta?', required=False,
                                        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}))
     meta = forms.ModelChoiceField(label='Meta', queryset=Meta.objects.none(), required=False,
@@ -184,9 +180,6 @@ class AtencionCiudadanaForm(forms.ModelForm):
 
     def clean_avance(self):
         return self.cleaned_data.get('avance') or 0
-
-    def clean_rut_tubo(self):
-        return validar_y_formatear_rut(self.cleaned_data['rut_tubo'])
 
     def clean_rut_vecino(self):
         rut = self.cleaned_data.get('rut_vecino', '').strip()

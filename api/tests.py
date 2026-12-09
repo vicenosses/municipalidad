@@ -271,21 +271,6 @@ class APIPruebas(APITestCase):
         self.assertEqual(fila['fecha_compromiso'], timezone.localtime(plazo).date())
         self.assertTrue(any(r['tipo'] == 'compromiso' and r['id'] == independiente.pk for r in registros))
 
-    def test_no_se_duplican_solicitudes_de_ampliacion_por_api(self):
-        from agenda.models import Compromiso, SolicitudAmpliacion
-        from django.utils import timezone
-        from datetime import timedelta
-        plazo = timezone.now() + timedelta(days=3)
-        compromiso = Compromiso.objects.create(titulo='Ampliación', fecha_hora=plazo,
-            delegacion=self.delegacion, responsable=self.usuario)
-        self.client.force_authenticate(self.usuario)
-        datos = {'plazo_propuesto': timezone.localtime(plazo + timedelta(days=4)).strftime('%Y-%m-%dT%H:%M'),
-                 'motivo': 'Se necesita más tiempo.'}
-        url = f'/api/v1/compromisos/{compromiso.pk}/solicitar-ampliacion/'
-        self.assertEqual(self.client.post(url, datos, format='json').status_code, 201)
-        self.assertEqual(self.client.post(url, datos, format='json').status_code, 400)
-        self.assertEqual(SolicitudAmpliacion.objects.filter(compromiso=compromiso, estado='pendiente').count(), 1)
-
     def test_api_hito_con_varios_registros_devuelve_error_claro(self):
         from agenda.models import Compromiso
         from django.utils import timezone
