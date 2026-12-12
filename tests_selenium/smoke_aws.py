@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import os
 import sys
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -52,6 +55,32 @@ def comprobar(navegador: webdriver.Chrome, nombre: str, ruta: str, condicion) ->
     print(f"PASS {nombre}: {navegador.current_url}")
 
 
+def comprobar_esquema_openapi() -> None:
+    """Valida el esquema OpenAPI (JSON o YAML) sin abrirlo como página visual."""
+    try:
+        with urlopen(url("/api/esquema/"), timeout=TIMEOUT) as respuesta:
+            if respuesta.status != 200:
+                raise AssertionError(f"HTTP {respuesta.status}")
+            contenido = respuesta.read()
+        texto = contenido.decode("utf-8")
+        try:
+            esquema = json.loads(texto)
+            faltantes = {"openapi", "info", "paths"} - esquema.keys()
+        except json.JSONDecodeError:
+            # El endpoint publicado actualmente entrega YAML con Content-Disposition.
+            faltantes = {
+                campo
+                for campo in ("openapi", "info", "paths")
+                if f"{campo}:" not in texto
+            }
+    except (HTTPError, URLError, TimeoutError, UnicodeDecodeError) as error:
+        raise AssertionError(f"no se pudo validar el JSON OpenAPI: {error}") from error
+
+    if faltantes:
+        raise AssertionError(f"faltan campos OpenAPI: {', '.join(sorted(faltantes))}")
+    print(f"PASS esquema OpenAPI: {url('/api/esquema/')} (JSON/YAML válido)")
+
+
 def ejecutar() -> int:
     SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
     navegador = crear_navegador()
@@ -70,12 +99,7 @@ def ejecutar() -> int:
             lambda d: "swagger" in d.page_source.lower(),
         )
 
-        comprobar(
-            navegador,
-            "esquema OpenAPI",
-            "/api/esquema/",
-            lambda d: "openapi" in d.page_source.lower(),
-        )
+        comprobar_esquema_openapi()
 
         navegador.get(url("/"))
         esperar(navegador, lambda d: d.current_url.startswith(url("/login/")))
