@@ -170,6 +170,12 @@ python tests_selenium/smoke_aws.py
 
 No se deben guardar credenciales en el repositorio ni ejecutar contra AWS las pruebas E2E que crean datos de la base de pruebas.
 
+#### Incidencia documentada y corrección
+
+En el primer intento, la prueba trataba `/api/esquema/` como una página HTML. AWS entrega ese recurso como un archivo YAML OpenAPI (`Content-Type: application/vnd.oai.openapi`), por lo que el navegador podía iniciar una descarga y Selenium quedaba esperando. Se corrigió el smoke test para validar el recurso mediante HTTP y comprobar los campos `openapi`, `info` y `paths`, aceptando tanto JSON como YAML.
+
+La ejecución posterior contra AWS aprobó la pantalla de login, Swagger, el esquema OpenAPI y la redirección de una ruta protegida. El inicio de sesión con credenciales se omitió porque no se almacenan contraseñas en el repositorio ni en el comando de prueba.
+
 ## Configuración del correo
 
 Para enviar correos de recuperación, completar las variables de correo en el archivo `.env`. Si se utiliza Gmail, se debe configurar una **contraseña de aplicación** y no la contraseña habitual de la cuenta.
