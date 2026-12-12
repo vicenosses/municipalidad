@@ -150,6 +150,26 @@ python manage.py test atenciones.test_selenium_plan evidencias.test_selenium_pla
 
 Los casos de estrés y rendimiento también aparecen en la guía, pero requieren definir concurrencia y tiempos objetivo antes de poder automatizar un resultado aprobado/reprobado.
 
+### Smoke test Selenium contra AWS
+
+La prueba `tests_selenium/smoke_aws.py` valida, sin modificar datos, que la instalación publicada responda en el login, Swagger, el esquema OpenAPI y las rutas protegidas. Se ejecuta desde el computador del tester y utiliza la URL pública de AWS.
+
+```powershell
+$env:AWS_BASE_URL = 'http://52.201.161.154'
+$env:SELENIUM_HEADLESS = '0' # usar '1' para ejecución oculta
+python tests_selenium/smoke_aws.py
+```
+
+Para incluir el login con una cuenta de pruebas, definir las credenciales solo en la sesión del terminal:
+
+```powershell
+$env:AWS_SMOKE_USERNAME = 'usuario_de_prueba'
+$env:AWS_SMOKE_PASSWORD = 'contraseña_de_prueba'
+python tests_selenium/smoke_aws.py
+```
+
+No se deben guardar credenciales en el repositorio ni ejecutar contra AWS las pruebas E2E que crean datos de la base de pruebas.
+
 ## Configuración del correo
 
 Para enviar correos de recuperación, completar las variables de correo en el archivo `.env`. Si se utiliza Gmail, se debe configurar una **contraseña de aplicación** y no la contraseña habitual de la cuenta.
