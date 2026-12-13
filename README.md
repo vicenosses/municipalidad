@@ -176,6 +176,20 @@ En el primer intento, la prueba trataba `/api/esquema/` como una página HTML. A
 
 La ejecución posterior contra AWS aprobó la pantalla de login, Swagger, el esquema OpenAPI y la redirección de una ruta protegida. El inicio de sesión con credenciales se omitió porque no se almacenan contraseñas en el repositorio ni en el comando de prueba.
 
+#### Validación de cuentas demo
+
+Con credenciales entregadas para la demostración se repitió el flujo en modo visible, sin crear ni modificar datos. Las cinco cuentas iniciaron sesión correctamente y aprobaron también la carga de login, Swagger, OpenAPI y la redirección de rutas protegidas:
+
+| Cuenta | Resultado |
+|---|---|
+| `demo_administrador` | Aprobada |
+| `demo_coordinador` | Aprobada |
+| `demo_delegado` | Aprobada |
+| `demo_funcionario` | Aprobada |
+| `demo_verificador` | Aprobada |
+
+Un intento inicial en modo headless no logró cargar el login por una condición intermitente del navegador local. Al repetir la ejecución en modo visible, las cinco cuentas aprobaron el flujo completo.
+
 ## Configuración del correo
 
 Para enviar correos de recuperación, completar las variables de correo en el archivo `.env`. Si se utiliza Gmail, se debe configurar una **contraseña de aplicación** y no la contraseña habitual de la cuenta.
