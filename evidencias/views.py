@@ -108,6 +108,7 @@ class EvidenciaListView(LoginRequiredMixin, ListView):
             for evidencia in context['evidencias']
             if puede_validar_evidencia(self.request, evidencia)
         }
+        context['puede_eliminar'] = obtener_rol(self.request.user) == 'administrador'
         return context
 
 
@@ -123,6 +124,7 @@ class EvidenciaDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context['puede_validar'] = puede_validar_evidencia(self.request, self.object)
         context['puede_reemplazar'] = (self.object.atencion_id and self.object.estado == Evidencia.Estado.RECHAZADA and not hasattr(self.object, 'reemplazo') and puede_agregar_evidencia(self.request, self.object.atencion))
+        context['puede_eliminar'] = obtener_rol(self.request.user) == 'administrador'
         return context
 
 

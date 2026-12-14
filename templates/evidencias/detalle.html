@@ -45,6 +45,11 @@
             <div class="card-footer bg-white"><a href="{% url 'evidencias:validar' evidencia.pk %}" class="btn btn-custom-red">Validar evidencia</a></div>
             {% endif %}
             {% if puede_reemplazar %}<div class="card-footer bg-white"><a href="{% url 'evidencias:reemplazar' evidencia.pk %}" class="btn btn-custom-red">Reemplazar evidencia rechazada</a></div>{% endif %}
+            {% if puede_eliminar %}
+            <div class="card-footer bg-white">
+                {% include 'includes/eliminar_registro.html' with tipo_eliminar='evidencia' objeto_eliminar=evidencia %}
+            </div>
+            {% endif %}
         </section>
     </div>
 </div>

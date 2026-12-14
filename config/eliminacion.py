@@ -19,6 +19,7 @@ MODELOS = {
     'tipo': ('catalogos', 'TipoAtencion'), 'sub': ('catalogos', 'SubAtencion'),
     'item': ('catalogos', 'ItemMeta'), 'actividad': ('atenciones', 'AtencionCiudadana'),
     'periodo': ('sgr', 'Periodo'), 'meta': ('sgr', 'Meta'), 'indicador': ('sgr', 'Indicador'),
+    'evidencia': ('evidencias', 'Evidencia'),
 }
 
 
@@ -71,6 +72,9 @@ class EliminarRegistroView(RolRequiredMixin, View):
                 elif tipo in ('meta', 'indicador'):
                     from sgr.permisos import metas_visibles, indicadores_visibles
                     qs = (metas_visibles(request) if tipo == 'meta' else indicadores_visibles(request)).select_for_update()
+                elif tipo == 'evidencia':
+                    from evidencias.views import evidencias_visibles
+                    qs = evidencias_visibles(request).select_for_update()
                 obj = get_object_or_404(qs, pk=pk)
                 if isinstance(obj, User) and obj.pk == request.user.pk:
                     messages.error(request, 'No puedes eliminar tu propia cuenta.')

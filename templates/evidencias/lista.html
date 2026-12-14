@@ -52,6 +52,9 @@
             </div>
             <div class="card-footer bg-white">
                 <a href="{% url 'evidencias:detalle' evidencia.pk %}" class="btn btn-sm btn-outline-secondary">Ver detalle</a>
+                {% if puede_eliminar %}
+                {% include 'includes/eliminar_registro.html' with tipo_eliminar='evidencia' objeto_eliminar=evidencia %}
+                {% endif %}
             </div>
             {% if evidencia.estado == 'pendiente' %}
             {% if evidencia.pk in evidencias_validables %}
