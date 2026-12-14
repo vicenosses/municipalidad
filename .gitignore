@@ -6,3 +6,8 @@ municipalidadVenv/
 .env
 staticfiles/
 .venv/
+docs/
+diagrama_despliegue_sgr.drawio
+municipalidadVenv-*/
+test-results/
+*.log
